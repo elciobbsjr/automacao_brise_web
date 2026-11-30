@@ -4,6 +4,7 @@ import { briseRequest, BriseApiError } from "@/lib/brise-api";
 import {
   briseLocalRequest,
   hasLocalDevice,
+  listLocalDeviceIdentities,
   type BriseLocalResource,
 } from "@/lib/brise-local-api";
 import type { DeviceParameters } from "@/types/device-control";
@@ -70,6 +71,42 @@ export async function getBriseDeviceData<T>(
     if (!canUseLocal(deviceId) || !shouldFallback(error)) throw error;
     const data = await briseLocalRequest<T>(deviceId, resource);
     return { source: "local", data };
+  }
+}
+
+
+interface CloudDevicesResponse {
+  devices: Array<{ deviceId: number }>;
+}
+
+/**
+ * A API Offline não possui /user/devices: recupera-se o inventário
+ * autorizado somente quando o Cloud estiver indisponível.
+ * Esta lista não substitui o cadastro institucional definitivo.
+ */
+export async function getBriseDeviceIds(): Promise<number[]> {
+  try {
+    const result = await briseRequest<CloudDevicesResponse>(
+      "/user/devices",
+      { signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS) },
+    );
+    if (!Array.isArray(result.devices) ||
+      result.devices.some(
+        (item) => !Number.isSafeInteger(item.deviceId) || item.deviceId <= 0,
+      )) {
+      throw new Error("A API Brise retornou uma lista de dispositivos inválida.");
+    }
+    return result.devices.map(({ deviceId }) => deviceId);
+  } catch (error) {
+    if (
+      process.env.BRISE_LOCAL_FALLBACK_ENABLED !== "true" ||
+      !shouldFallback(error)
+    ) {
+      throw error;
+    }
+    const known = listLocalDeviceIdentities();
+    if (known.length === 0) throw error;
+    return known.map(({ deviceId }) => deviceId);
   }
 }
 

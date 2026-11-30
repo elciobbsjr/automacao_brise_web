@@ -1,25 +1,20 @@
 import "server-only";
 
 import {
-  briseRequest,
-} from "@/lib/brise-api";
+  getBriseDeviceData,
+  getBriseDeviceIds,
+  type BriseTransport,
+} from "@/services/brise-hybrid.service";
 
 import type {
   DashboardResponse,
 } from "@/types/dashboard";
 
-interface ApiDevice {
-  deviceId: number;
-}
-
-interface DevicesResponse {
-  devices: ApiDevice[];
-}
-
 type RequestResult =
   | {
       success: true;
       data: Record<string, unknown>;
+      source: BriseTransport;
     }
   | {
       success: false;
@@ -78,17 +73,20 @@ const configCache =
  * Consulta genérica protegida.
  */
 async function safelyRequest(
-  endpoint: string,
+  deviceId: number,
+  resource: "configs" | "variables" | "parameters",
 ): Promise<RequestResult> {
   try {
-    const data =
-      await briseRequest<
-        Record<string, unknown>
-      >(endpoint);
+    const { data, source } =
+      await getBriseDeviceData<Record<string, unknown>>(
+        deviceId,
+        resource,
+      );
 
     return {
       success: true,
       data,
+      source,
     };
   } catch (error) {
     return {
@@ -133,7 +131,8 @@ async function fetchDeviceConfig(
 ): Promise<RequestResult> {
   const config =
     await safelyRequest(
-      `/device/${deviceId}/configs`,
+      deviceId,
+      "configs",
     );
 
   if (!config.success) {
@@ -186,6 +185,7 @@ async function getDeviceConfig(
       result: {
         success: true,
         data: cached.data,
+        source: "cloud", // Origem do cache não é usada para indicar conexão atual.
       },
 
       fromCache: true,
@@ -229,11 +229,13 @@ async function getDeviceDetails(
     ),
 
     safelyRequest(
-      `/device/${deviceId}/variables`,
+      deviceId,
+      "variables",
     ),
 
     safelyRequest(
-      `/device/${deviceId}/parameters`,
+      deviceId,
+      "parameters",
     ),
   ]);
 
@@ -271,8 +273,19 @@ async function getDeviceDetails(
   const config =
     configResult.result;
 
+  const liveSource =
+    variables.success
+      ? variables.source
+      : parameters.success
+        ? parameters.source
+        : config.success && !configResult.fromCache
+          ? config.source
+          : null;
+
   return {
     deviceId,
+    connectionSource: liveSource,
+    lastSuccessfulAt: liveSource ? new Date().toISOString() : null,
 
     /*
      * Mantém a mesma ideia existente:
@@ -374,32 +387,13 @@ function wait(milliseconds: number) {
 }
 
 export async function getDashboard(): Promise<DashboardResponse> {
-  const data =
-    await briseRequest<
-      DevicesResponse
-    >(
-      "/user/devices",
-    );
-
-  if (
-    !Array.isArray(
-      data.devices,
-    )
-  ) {
-    throw new Error(
-      "A API Brise retornou uma lista de dispositivos inválida.",
-    );
-  }
+  const deviceIds = await getBriseDeviceIds();
 
   const devices =
     await processWithConcurrencyLimit(
-      data.devices,
+      deviceIds,
       CONCURRENCY_LIMIT,
-
-      (device) =>
-        getDeviceDetails(
-          device.deviceId,
-        ),
+      (deviceId) => getDeviceDetails(deviceId),
     );
 
   const online =

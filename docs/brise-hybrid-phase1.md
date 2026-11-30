@@ -43,3 +43,13 @@ Exemplo fictício; **não** publicar credenciais reais ou inventário institucio
 ## Próxima fase
 
 Ligar as rotas Next.js autenticadas a este serviço, primeiro apenas no notebook; adicionar a origem da resposta (`cloud`/`local`) e uma política de timeout, e testar Cloud e rede local. Não fazer merge na `master` nem publicar em produção antes de concluir os testes.
+
+## Fase 1.1 — leituras híbridas (integração de leitura)
+
+As leituras de `configs`, `variables` e `parameters` no dashboard e no modal agora usam `getBriseDeviceData`. A listagem `/user/devices` cai para **o inventário autorizado** quando o Cloud sofre uma falha transitória. Enquanto o fallback estiver desligado, o comportamento é essencialmente o da nuvem, sujeito a novos timeouts.
+
+A origem predominante da leitura ao vivo é retornada em `connectionSource` (`cloud` ou `local`) e o horário em `lastSuccessfulAt`. Ainda não há um novo indicador visual; o campo poderá ser utilizado no modal numa fase posterior. Dados oriundos apenas de cache não devem confirmar que um equipamento está online.
+
+**Atenção:** autenticação, validação de perfis, auditoria e banco Neon ainda dependem de conexão externa. Para testar a interface sem internet total, precisamos implementar PostgreSQL e autenticação locais. A listagem de fallback inclui somente os números de série autorizados no inventário configurado, não todos os dispositivos da instituição. Com o Cloud disponível, a lista original é preservada.
+
+Os endpoints de escrita e agendamentos existentes permanecem utilizando o Cloud; **não executar comandos PUT por fallback através da interface ainda**. Não colocar segredos reais em arquivos versionados.

@@ -3,8 +3,8 @@ import {
 } from "next/server";
 
 import {
-  briseRequest,
-} from "@/lib/brise-api";
+  getBriseDeviceData,
+} from "@/services/brise-hybrid.service";
 
 import {
   requireApiRole,
@@ -33,13 +33,14 @@ type EndpointResult =
     };
 
 async function safelyRequest(
-  endpoint: string,
+  deviceId: number,
+  resource: "configs" | "variables" | "parameters",
 ): Promise<EndpointResult> {
   try {
-    const data =
-      await briseRequest<unknown>(
-        endpoint,
-      );
+    const { data } = await getBriseDeviceData<unknown>(
+      deviceId,
+      resource,
+    );
 
     return {
       success: true,
@@ -90,22 +91,11 @@ export async function GET(
     );
   }
 
-  const [
-    config,
-    variables,
-    parameters,
-  ] = await Promise.all([
-    safelyRequest(
-      `/device/${deviceId}/configs`,
-    ),
-
-    safelyRequest(
-      `/device/${deviceId}/variables`,
-    ),
-
-    safelyRequest(
-      `/device/${deviceId}/parameters`,
-    ),
+  const id = Number(deviceId);
+  const [config, variables, parameters] = await Promise.all([
+    safelyRequest(id, "configs"),
+    safelyRequest(id, "variables"),
+    safelyRequest(id, "parameters"),
   ]);
 
   const safeConfig =

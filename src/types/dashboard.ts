@@ -1,6 +1,8 @@
 export interface DashboardDevice {
   deviceId: number;
   online: boolean;
+  connectionSource?: "cloud" | "local" | null;
+  lastSuccessfulAt?: string | null;
 
   config: {
     MODEL?: string;

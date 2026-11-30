@@ -3,9 +3,11 @@ import {
 } from "next/server";
 
 import {
-  briseRequest,
   BriseApiError,
 } from "@/lib/brise-api";
+import {
+  getBriseDeviceIds,
+} from "@/services/brise-hybrid.service";
 
 import {
   requireApiRole,
@@ -14,16 +16,6 @@ import {
 import {
   BRISE_READ_ROLES,
 } from "@/features/auth/permissions/roles";
-
-interface BriseApiDevice {
-  deviceId: number;
-  deviceUser?: string;
-  devicePassword?: string;
-}
-
-interface BriseDevicesResponse {
-  devices: BriseApiDevice[];
-}
 
 export async function GET() {
   const permission =
@@ -36,18 +28,8 @@ export async function GET() {
   }
 
   try {
-    const data =
-      await briseRequest<BriseDevicesResponse>(
-        "/user/devices",
-      );
-
-    const devices =
-      data.devices.map(
-        (device) => ({
-          deviceId:
-            device.deviceId,
-        }),
-      );
+    const ids = await getBriseDeviceIds();
+    const devices = ids.map((deviceId) => ({ deviceId }));
 
     return NextResponse.json({
       devices,
