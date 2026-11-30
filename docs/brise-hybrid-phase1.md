@@ -53,3 +53,29 @@ A origem predominante da leitura ao vivo é retornada em `connectionSource` (`cl
 **Atenção:** autenticação, validação de perfis, auditoria e banco Neon ainda dependem de conexão externa. Para testar a interface sem internet total, precisamos implementar PostgreSQL e autenticação locais. A listagem de fallback inclui somente os números de série autorizados no inventário configurado, não todos os dispositivos da instituição. Com o Cloud disponível, a lista original é preservada.
 
 Os endpoints de escrita e agendamentos existentes permanecem utilizando o Cloud; **não executar comandos PUT por fallback através da interface ainda**. Não colocar segredos reais em arquivos versionados.
+
+
+## Fase 1.2 — teste de leitura local sem desligar a internet
+
+Para demonstrar a API Offline, o projeto oferece um modo de testes **somente em desenvolvimento** (`npm run dev`). Ele permite que o login e o banco Neon permaneçam acessíveis, mas prioriza a API Offline para as leituras do dashboard e do modal.
+
+No `.env.local` (arquivo **não versionado**), usar um equipamento de testes autorizado:
+
+```dotenv
+BRISE_LOCAL_FALLBACK_ENABLED=true
+BRISE_LOCAL_READ_PREFERRED=true
+BRISE_LOCAL_USERNAME=USUARIO
+BRISE_LOCAL_PASSWORD=SENHA
+BRISE_DISCOVERY_BROADCAST=10.11.167.255
+BRISE_LOCAL_DEVICES_JSON='[{"deviceId":105715,"ip":"10.11.166.58","mac":"04:B2:47:89:DE:24"}]'
+```
+
+O exemplo mostra a identificação de um equipamento já consultado; use somente em ambiente interno com autorização da equipe responsável. O campo de senha deve ser substituído localmente e nunca compartilhado. Não crie entradas duplicadas no arquivo.
+
+1. Conectar o notebook à rede BRISES e testar acesso à porta 80.
+2. Executar `npm run dev`, entrar na aplicação normalmente e abrir o dashboard.
+3. Abrir a aba Rede do navegador e inspecionar a resposta autenticada `GET /api/brise/dashboard`; o dispositivo cadastrado deverá exibir `connectionSource: "local"` e os dados atuais de `variables`/`parameters`.
+4. Se o IP estiver inacessível, o modo de teste mostrará erro de leitura, sem alterar o ar-condicionado. Não desconectar a internet para este teste: login e Neon ainda necessitam de conectividade.
+5. Após validar, configurar `BRISE_LOCAL_READ_PREFERRED=false` e reiniciar o servidor. Em uso normal, o Cloud permanece prioritário e o local só atua quando configurado e em falhas elegíveis.
+
+**Não clicar nos botões de controle durante estes testes.** Esta etapa não altera as rotas de escrita: elas seguem usando exclusivamente Cloud. O modo preferencial só é considerado quando `NODE_ENV=development` e ambas as flags são verdadeiras; não afeta o build de produção.
