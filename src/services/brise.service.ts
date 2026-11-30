@@ -158,6 +158,7 @@ async function fetchDeviceConfig(
   return {
     success: true,
     data: safeConfig,
+    source: config.source,
   };
 }
 
