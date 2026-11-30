@@ -66,11 +66,11 @@ BRISE_LOCAL_FALLBACK_ENABLED=true
 BRISE_LOCAL_READ_PREFERRED=true
 BRISE_LOCAL_USERNAME=USUARIO
 BRISE_LOCAL_PASSWORD=SENHA
-BRISE_DISCOVERY_BROADCAST=10.11.167.255
-BRISE_LOCAL_DEVICES_JSON='[{"deviceId":105715,"ip":"10.11.166.58","mac":"04:B2:47:89:DE:24"}]'
+BRISE_DISCOVERY_BROADCAST=10.1.3.255
+BRISE_LOCAL_DEVICES_JSON='[{"deviceId":123456,"ip":"10.1.2.58","mac":"02:00:00:00:00:01"}]'
 ```
 
-O exemplo mostra a identificação de um equipamento já consultado; use somente em ambiente interno com autorização da equipe responsável. O campo de senha deve ser substituído localmente e nunca compartilhado. Não crie entradas duplicadas no arquivo.
+Os endereços, MAC e série são exemplos fictícios; use somente em ambiente interno com autorização da equipe responsável. O campo de senha deve ser substituído localmente e nunca compartilhado. Não crie entradas duplicadas no arquivo.
 
 1. Conectar o notebook à rede BRISES e testar acesso à porta 80.
 2. Executar `npm run dev`, entrar na aplicação normalmente e abrir o dashboard.
