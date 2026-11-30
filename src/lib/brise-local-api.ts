@@ -210,7 +210,10 @@ export async function briseLocalRequest<T>(
     );
   }
 
-  // PUT/POST/DELETE costumam responder 202 Accepted sem JSON.
+  // 202/204 indicam aceitação, normalmente sem corpo JSON.
+  if (response.status === 202 || response.status === 204) {
+    return undefined as T;
+  }
   const text = await response.text();
   if (!text.trim()) return undefined as T;
   try {
