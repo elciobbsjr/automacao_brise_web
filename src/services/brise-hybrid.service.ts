@@ -25,6 +25,18 @@ type ReadableResource = Extract<
 
 const CLOUD_TIMEOUT_MS = 2_500;
 
+/**
+ * Modo de diagnóstico, limitado ao next dev. Nunca prioriza IP privado
+ * em produção e exige habilitação explícita + inventário permitido.
+ */
+function preferLocalRead(): boolean {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.BRISE_LOCAL_FALLBACK_ENABLED === "true" &&
+    process.env.BRISE_LOCAL_READ_PREFERRED === "true"
+  );
+}
+
 function canUseLocal(deviceId: number) {
   return (
     process.env.BRISE_LOCAL_FALLBACK_ENABLED === "true" &&
@@ -61,6 +73,11 @@ export async function getBriseDeviceData<T>(
   deviceId: number,
   resource: ReadableResource,
 ): Promise<BriseHybridResult<T>> {
+  if (preferLocalRead() && hasLocalDevice(deviceId)) {
+    const data = await briseLocalRequest<T>(deviceId, resource);
+    return { source: "local", data };
+  }
+
   try {
     const data = await briseRequest<T>(
       `/device/${deviceId}/${resource}`,
@@ -85,6 +102,14 @@ interface CloudDevicesResponse {
  * Esta lista não substitui o cadastro institucional definitivo.
  */
 export async function getBriseDeviceIds(): Promise<number[]> {
+  if (preferLocalRead()) {
+    const devices = listLocalDeviceIdentities();
+    if (devices.length === 0) {
+      throw new Error("Inventário local vazio: configure BRISE_LOCAL_DEVICES_JSON.");
+    }
+    return devices.map(({ deviceId }) => deviceId);
+  }
+
   try {
     const result = await briseRequest<CloudDevicesResponse>(
       "/user/devices",
