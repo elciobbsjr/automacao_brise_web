@@ -17,7 +17,17 @@ export async function GET() {
 
   try {
     const result = await getBriseReconciledInventory();
-    return NextResponse.json(result, {
+    // Compatível com os campos anteriores da API de inventário.
+    return NextResponse.json({
+      total: result.summary.total,
+      detectedRecently: result.summary.recentlySeen,
+      pending: result.summary.pending,
+      approved: result.summary.approved,
+      conflicts: result.summary.conflicts,
+      cloud: result.cloud,
+      summary: result.summary,
+      devices: result.devices,
+    }, {
       headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
