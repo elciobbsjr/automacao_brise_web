@@ -115,3 +115,25 @@ Quando `detectedRecently = 0`, o inventário permanece intacto.
 Verifique o terminal `npm run inventory:watch` e a conexão à rede
 BRISES. Se o processo tiver sido encerrado, execute-o novamente.
 Nenhuma operação dessa fase aprova equipamentos ou envia comandos.
+
+## Conferência independente da identidade (fase experimental)
+
+Na lista `/admin/local-inventory`, o administrador pode abrir **Conferir**
+para um equipamento `PENDING`, com detecção recente, sem conflito e
+cujo número de série conste no Cloud. A tela exige digitação do MAC a partir
+da etiqueta física ou cadastro patrimonial da TI, declaração explícita de
+conferência e justificativa. Não é válido copiar o MAC observado via UDP.
+
+A operação `POST /api/brise/local-inventory/review` exige sessão
+ADMIN, mesma origem e validação atual da conta Cloud. Grava status
+`APPROVED` e evento `APPROVE_LOCAL_DEVICE_IDENTITY` no `AuditLog` **local**.
+Não modifica o Neon, não disponibiliza novos comandos e não utiliza IP
+observado para credenciais automaticamente nesta etapa.
+
+O serviço de inventário volta a marcar `PENDING` qualquer dispositivo
+aprovado cujo IP, SSID ou modelo tenha mudado, registrando a ocorrência.
+Isto não substitui identidade criptográfica/autenticação de rede; a
+integração futura com leituras autenticadas exige validação da TI.
+
+Não faça aprovação em lote. Confira inicialmente um equipamento
+cuja identidade física tenha sido verificada por pessoal autorizado.
