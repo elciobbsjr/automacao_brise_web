@@ -63,15 +63,17 @@ export async function getBriseReconciledInventory() {
       : devices.filter((device) => device.cloudRegistration === "matched").length;
 
   const localSerials = new Set(local.map((device) => device.serialNumber));
+  // Alias constante: mantém o narrowing mesmo dentro dos callbacks.
+  const cloudSet = cloudIds;
   const cloudOnlySerials =
-    cloudIds === null
+    cloudSet === null
       ? null
-      : [...cloudIds].filter((serial) => !localSerials.has(serial)).sort((a, b) => a - b);
+      : [...cloudSet].filter((serial) => !localSerials.has(serial)).sort((a, b) => a - b);
   const localOnlySerials =
-    cloudIds === null
+    cloudSet === null
       ? null
       : local
-          .filter((device) => !cloudIds.has(device.serialNumber))
+          .filter((device) => !cloudSet.has(device.serialNumber))
           .map((device) => device.serialNumber);
   const lastDiscoveryAt = local.length
     ? new Date(Math.max(...local.map((device) => device.lastSeenAt.getTime()))).toISOString()
