@@ -299,6 +299,38 @@ export function DeviceDetailsModal({
                       </span>
                     )}
                   </div>
+                  {(device.localDiscovery || device.connectionSource) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] leading-4 text-slate-400">
+                      {device.connectionSource && (
+                        <span>
+                          Leitura: {device.connectionSource === "cloud" ? "Cloud" : "rede local"}
+                        </span>
+                      )}
+                      {device.localDiscovery && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            aria-hidden="true"
+                            className={"h-1.5 w-1.5 rounded-full " + (
+                              device.localDiscovery.kind === "recent"
+                                ? "bg-emerald-400"
+                                : device.localDiscovery.kind === "identity_conflict"
+                                  ? "bg-red-400"
+                                  : "bg-slate-300"
+                            )}
+                          />
+                          {device.localDiscovery.kind === "recent"
+                            ? "Rede local: detectado recentemente"
+                            : device.localDiscovery.kind === "previously_seen"
+                              ? "Rede local: sem detecção recente"
+                              : device.localDiscovery.kind === "not_detected"
+                                ? "Rede local: não detectado nesta rede"
+                                : device.localDiscovery.kind === "identity_conflict"
+                                  ? "Rede local: dados divergentes"
+                                  : "Rede local: nome não verificado"}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
               <button
