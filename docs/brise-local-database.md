@@ -65,3 +65,39 @@ para controle. Os anúncios UDP não são confiáveis para controle físico.
 O dashboard atual e o envio de comandos **não foram alterados**. Este é o
 primeiro passo seguro para exibir o inventário dinâmico, antes de criar
 aprovação de identidades e ligar a leitura híbrida à lista dinâmica.
+
+## Conciliação com os números de série da conta Cloud
+
+A página `/admin/local-inventory` e a API
+`/api/brise/local-inventory` passam a apresentar a comparação informativa
+entre os números de série detectados pela LAN e os retornados por
+`GET /user/devices` no Cloud.
+
+- `matched`: mesmo número de série nas duas listas. **Não autentica MAC/IP**.
+- `not_in_account`: não encontrado na lista do token Cloud consultado; pode
+  estar vinculado a outra conta ou ainda não ter sido cadastrado na nuvem.
+- `unavailable`: falha na consulta Cloud; não interpretamos como ausência.
+- `cloudOnly`: equipamentos da conta Cloud que não responderam ao inventário
+  local. Não implica defeito ou desconexão: podem estar em outro prédio/rede.
+
+**Não ocorre aprovação automática**, alteração do inventário, liberação de
+leitura com credenciais locais, nem qualquer PUT. A fase seguinte exigirá
+verificação administrativa da identidade física (número de série e MAC)
+antes de usar o IP observado por UDP para uma solicitação autenticada.
+
+## Preparação para migração ao servidor TRE-MA (sem executar ainda)
+
+1. Provisionar servidor/VM autorizada pela TI com endereço estável, energia
+   protegida, backup e acesso à VLAN BRISES.
+2. Fazer backup consistente do PostgreSQL Neon (users/audit) e do inventário
+   PostgreSQL local, com teste de restauração em ambiente isolado.
+3. Revisar usuários, privilégios, segredo de autenticação, TLS, rede e regras
+   de firewall; não expor PostgreSQL nem a API local à internet pública.
+4. Testar a autenticação e o histórico de auditoria no PostgreSQL de homologação;
+   somente então mudar o DATABASE_URL no ambiente de implantação.
+5. Testar leitura de dispositivos autorizados e falhas de rede, e planejar rollback.
+6. Manter produção Vercel/Neon sem alterações até a validação pela equipe.
+
+A página de inventário e a rota atual são intencionalmente exclusivas do
+`NODE_ENV=development`; a implantação definitiva exigirá adaptação explícita
+ao servidor interno com as proteções devidas.
