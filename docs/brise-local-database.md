@@ -47,3 +47,21 @@ e consultas do dashboard a esse inventário. Depois migraremos contas,
 permissões, audit logs e a aplicação para o PostgreSQL do servidor TRE-MA,
 com cópia de segurança e testes antes do corte. Nesta fase nenhuma alteração
 no Neon ou na `master` é necessária.
+
+## Inspeção do inventário pela aplicação Next.js
+
+Com o `npm run inventory:watch` e o `npm run dev` ativos, abra
+`http://localhost:3000/api/brise/local-inventory` autenticado como ADMIN.
+
+Este endpoint **somente existe em desenvolvimento**, usa PostgreSQL local
+sem consultar o Neon para dados dos equipamentos, e exige sessão com perfil
+ADMIN (que ainda é validada pela base atual de usuários). Retorna `total`,
+`pending`, `approved`, `conflicts`, `detectedRecently` e os registros.
+
+`detectedRecently` significa que o broadcast foi recebido nos últimos cinco
+minutos, não que o equipamento de climatização esteja ligado ou autorizado
+para controle. Os anúncios UDP não são confiáveis para controle físico.
+
+O dashboard atual e o envio de comandos **não foram alterados**. Este é o
+primeiro passo seguro para exibir o inventário dinâmico, antes de criar
+aprovação de identidades e ligar a leitura híbrida à lista dinâmica.
