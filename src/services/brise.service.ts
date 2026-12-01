@@ -1,5 +1,7 @@
 import "server-only";
 
+import { addLocalDiscoveryToDashboard } from "@/services/brise-dashboard-lan-discovery.service";
+
 import {
   getBriseDeviceData,
   getBriseDeviceIds,
@@ -387,7 +389,9 @@ function wait(milliseconds: number) {
   });
 }
 
-export async function getDashboard(): Promise<DashboardResponse> {
+export async function getDashboard(
+  options: { includeLocalDiscovery?: boolean } = {},
+): Promise<DashboardResponse> {
   const deviceIds = await getBriseDeviceIds();
 
   const devices =
@@ -397,24 +401,30 @@ export async function getDashboard(): Promise<DashboardResponse> {
       (deviceId) => getDeviceDetails(deviceId),
     );
 
+  // Somente administradores no ambiente local recebem dados de descoberta.
+  // A lista Cloud e a lógica de online/offline permanecem inalteradas.
+  const annotatedDevices = options.includeLocalDiscovery
+    ? await addLocalDiscoveryToDashboard(devices)
+    : devices;
+
   const online =
-    devices.filter(
+    annotatedDevices.filter(
       (device) =>
         device.online,
     ).length;
 
   const offline =
-    devices.length -
+    annotatedDevices.length -
     online;
 
   return {
     total:
-      devices.length,
+      annotatedDevices.length,
 
     online,
 
     offline,
 
-    devices,
+    devices: annotatedDevices,
   };
 }

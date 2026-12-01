@@ -150,3 +150,28 @@ A leitura dinâmica autenticada será tratada separadamente com a TI
 Não adicionar os IPs observados ao `BRISE_LOCAL_DEVICES_JSON`
 automaticamente. O inventário independe dessa lista, e o fallback
 de leitura atual só usa os dispositivos previamente configurados.
+
+## Dados de descoberta no dashboard principal (desenvolvimento)
+
+O painel principal e a API `/api/brise/dashboard` recebem o objeto
+`localDiscovery` **somente para usuários ADMIN em `next dev`**. A origem
+desses metadados é o banco PostgreSQL do notebook, consultado por número de
+série para os equipamentos já presentes na lista principal. Nenhum registro
+puramente UDP é inserido na lista de controle. Os usuários comuns e a
+produção não recebem esse campo.
+
+O cartão mostra `Detectado nesta rede`, `Sem detecção recente`,
+`Não detectado nesta rede`, `Dados locais divergentes` ou
+`Descoberta sem nome validado`. A detecção recente dura cinco minutos,
+e nomes do inventário e da configuração Cloud são comparados com
+normalização. Isso **não muda** as leituras, a classificação ligado/
+desligado, o número de aparelhos do Cloud nem o fluxo de comandos.
+
+A Sede pode usar a rede BRISES, enquanto equipamentos do Fórum podem
+estar em outras redes. `Não detectado nesta rede` nunca significa
+`offline`. Se o banco local não estiver acessível, a sobreposição
+é simplesmente omitida, mantendo o dashboard Cloud.
+
+Não há novas variáveis de ambiente, migrações nem comandos HTTP para IP
+descoberto nesta etapa. O monitoramento por credenciais locais dinâmicas
+depende de validação segura do destino com a equipe de TI.

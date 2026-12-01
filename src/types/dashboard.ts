@@ -3,6 +3,16 @@ export interface DashboardDevice {
   online: boolean;
   connectionSource?: "cloud" | "local" | null;
   lastSuccessfulAt?: string | null;
+  /** Apenas descoberta na LAN atual. Não define status de comunicação Cloud. */
+  localDiscovery?: {
+    kind:
+      | "recent"
+      | "previously_seen"
+      | "not_detected"
+      | "name_unverified"
+      | "identity_conflict";
+    lastSeenAt?: string;
+  };
 
   config: {
     MODEL?: string;

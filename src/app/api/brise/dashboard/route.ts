@@ -26,7 +26,9 @@ export async function GET() {
 
   try {
     const dashboard =
-      await getDashboard();
+      await getDashboard({
+        includeLocalDiscovery: permission.user.role === "ADMIN",
+      });
 
     return NextResponse.json(
       dashboard,

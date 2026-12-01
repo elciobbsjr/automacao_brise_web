@@ -533,6 +533,36 @@ export function DeviceCard({
             </div>
           </header>
 
+          {device.localDiscovery && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] font-semibold " + (
+                device.localDiscovery.kind === "recent"
+                  ? "border-emerald-100 bg-emerald-50 text-emerald-700"
+                  : device.localDiscovery.kind === "identity_conflict"
+                    ? "border-red-200 bg-red-50 text-red-700"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+              )}>
+                <span className={"h-1.5 w-1.5 rounded-full " + (
+                  device.localDiscovery.kind === "recent"
+                    ? "bg-emerald-500"
+                    : device.localDiscovery.kind === "identity_conflict"
+                      ? "bg-red-500"
+                      : "bg-slate-400"
+                )} />
+                {device.localDiscovery.kind === "recent"
+                  ? "Detectado nesta rede"
+                  : device.localDiscovery.kind === "previously_seen"
+                    ? "Sem detecção recente"
+                    : device.localDiscovery.kind === "not_detected"
+                      ? "Não detectado nesta rede"
+                      : device.localDiscovery.kind === "identity_conflict"
+                        ? "Dados locais divergentes"
+                        : "Descoberta sem nome validado"}
+              </span>
+              <span className="text-[10px] text-slate-400">Inventário LAN · não indica ligado/desligado</span>
+            </div>
+          )}
+
           {device.online ? (
             <>
               <div

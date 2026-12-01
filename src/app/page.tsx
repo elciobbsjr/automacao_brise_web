@@ -48,7 +48,9 @@ export default async function Home() {
 
   try {
     const dashboard =
-      await getDashboard();
+      await getDashboard({
+        includeLocalDiscovery: session.user.role === "ADMIN",
+      });
 
     return (
       <main className="relative min-h-screen overflow-hidden bg-gradient-to-br from-slate-100 via-slate-50 to-blue-50">
