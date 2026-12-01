@@ -63,6 +63,22 @@ export default async function LocalInventoryPage() {
           ))}
         </section>
 
+        {devices.length > 0 && recent === 0 && (
+          <section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-4 text-amber-950">
+            <h2 className="text-sm font-bold">Nenhuma detecção nos últimos 5 minutos</h2>
+            <p className="mt-1 text-xs leading-5">
+              O inventário continua salvo. Confira se o notebook ainda está conectado à rede BRISES
+              e se o terminal do processo <code className="rounded bg-white/80 px-1.5 py-0.5">npm run inventory:watch</code> está em execução.
+              Isso não significa que os aparelhos estejam desligados.
+            </p>
+            {inventory.summary.lastDiscoveryAt && (
+              <p className="mt-2 text-xs font-semibold">
+                Última resposta registrada: {formatDate(new Date(inventory.summary.lastDiscoveryAt))}
+              </p>
+            )}
+          </section>
+        )}
+
         <section className="mt-5 rounded-2xl border border-blue-100 bg-white px-5 py-4 shadow-sm sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -91,6 +107,47 @@ export default async function LocalInventoryPage() {
             </p>
           )}
         </section>
+
+        {inventory.cloud.available && (
+          <section className="mt-3 grid gap-3 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-sm font-bold text-slate-900">
+                Somente na conta Cloud ({inventory.cloud.cloudOnlySerials?.length ?? 0})
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Esses números de série não foram detectados neste segmento de rede. Podem estar
+                em outras redes ou indisponíveis durante a descoberta.
+              </p>
+              <div className="mt-3 flex max-h-40 flex-wrap gap-2 overflow-auto">
+                {inventory.cloud.cloudOnlySerials?.length ? (
+                  inventory.cloud.cloudOnlySerials.map((serial) => (
+                    <span key={serial} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs text-slate-700">
+                      {serial}
+                    </span>
+                  ))
+                ) : <span className="text-xs text-slate-400">Nenhum</span>}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-sm font-bold text-slate-900">
+                Somente na rede local ({inventory.cloud.localOnlySerials?.length ?? 0})
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Não constam na lista acessível à conta Cloud. Não serão autorizados
+                automaticamente.
+              </p>
+              <div className="mt-3 flex max-h-40 flex-wrap gap-2 overflow-auto">
+                {inventory.cloud.localOnlySerials?.length ? (
+                  inventory.cloud.localOnlySerials.map((serial) => (
+                    <span key={serial} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 font-mono text-xs text-amber-800">
+                      {serial}
+                    </span>
+                  ))
+                ) : <span className="text-xs text-slate-400">Nenhum</span>}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-5 py-5 sm:px-6">

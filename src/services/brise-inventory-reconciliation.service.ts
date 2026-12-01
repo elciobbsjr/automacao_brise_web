@@ -62,14 +62,32 @@ export async function getBriseReconciledInventory() {
       ? null
       : devices.filter((device) => device.cloudRegistration === "matched").length;
 
+  const localSerials = new Set(local.map((device) => device.serialNumber));
+  const cloudOnlySerials =
+    cloudIds === null
+      ? null
+      : [...cloudIds].filter((serial) => !localSerials.has(serial)).sort((a, b) => a - b);
+  const localOnlySerials =
+    cloudIds === null
+      ? null
+      : local
+          .filter((device) => !cloudIds.has(device.serialNumber))
+          .map((device) => device.serialNumber);
+  const lastDiscoveryAt = local.length
+    ? new Date(Math.max(...local.map((device) => device.lastSeenAt.getTime()))).toISOString()
+    : null;
+
   return {
     cloud: {
       available: cloudIds !== null,
       accountDeviceCount: cloudIds?.size ?? null,
+      cloudOnlySerials,
+      localOnlySerials,
     },
     summary: {
       total: devices.length,
       recentlySeen: devices.filter((device) => device.detectedRecently).length,
+      lastDiscoveryAt,
       pending: devices.filter((device) => device.status === "PENDING").length,
       approved: devices.filter((device) => device.status === "APPROVED").length,
       conflicts: devices.filter((device) => device.status === "CONFLICT").length,

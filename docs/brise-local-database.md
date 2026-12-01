@@ -101,3 +101,17 @@ antes de usar o IP observado por UDP para uma solicitação autenticada.
 A página de inventário e a rota atual são intencionalmente exclusivas do
 `NODE_ENV=development`; a implantação definitiva exigirá adaptação explícita
 ao servidor interno com as proteções devidas.
+
+## Diagnóstico das diferenças e ausência de detecções recentes
+
+A conciliação agora retorna `cloud.cloudOnlySerials` e
+`cloud.localOnlySerials` (somente números de série), além de
+`summary.lastDiscoveryAt`, que representa a última resposta UDP
+persistida. A página apresenta os identificadores para facilitar a
+verificação operacional, sem concluir que os 16 dispositivos da nuvem
+estejam desligados.
+
+Quando `detectedRecently = 0`, o inventário permanece intacto.
+Verifique o terminal `npm run inventory:watch` e a conexão à rede
+BRISES. Se o processo tiver sido encerrado, execute-o novamente.
+Nenhuma operação dessa fase aprova equipamentos ou envia comandos.
