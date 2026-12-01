@@ -20,7 +20,7 @@ export interface DiscoveredBrise {
 }
 
 interface DiscoverOptions {
-  /** Broadcast da sub-rede, p.ex. 10.11.167.255 (rede /23). */
+  /** Broadcast da sub-rede, p.ex. 10.0.1.255 (rede /23). */
   broadcastAddress?: string;
   timeoutMs?: number;
 }
