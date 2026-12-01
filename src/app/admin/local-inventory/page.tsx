@@ -21,7 +21,7 @@ export default async function LocalInventoryPage() {
 
   const inventory = await getBriseReconciledInventory();
   const devices = inventory.devices;
-  const { recentlySeen: recent, pending, conflicts } = inventory.summary;
+  const { recentlySeen: recent, autoMatched, metadataConflicts } = inventory.summary;
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-blue-50 px-4 py-8 text-slate-900 sm:px-8">
@@ -53,8 +53,8 @@ export default async function LocalInventoryPage() {
           {[
             { label: "Inventariados", value: devices.length, tone: "text-slate-900" },
             { label: "Detectados recentemente", value: recent, tone: "text-emerald-700" },
-            { label: "Pendentes", value: pending, tone: "text-amber-700" },
-            { label: "Conflitos", value: conflicts, tone: "text-red-700" },
+            { label: "Nomes conciliados automaticamente", value: autoMatched, tone: "text-blue-700" },
+            { label: "Divergências de metadados", value: metadataConflicts, tone: "text-red-700" },
           ].map((item) => (
             <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <p className="text-xs font-semibold text-slate-500">{item.label}</p>
@@ -84,7 +84,7 @@ export default async function LocalInventoryPage() {
             <div>
               <h2 className="text-sm font-bold text-slate-900">Conciliação com a conta Cloud</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">
-                Comparação somente por número de série, sem autenticar o anúncio UDP nem aprovar equipamentos.
+                Conciliação automática por número de série, nome, modelo e MAC quando disponível na API Cloud. Sem aprovação manual.
               </p>
             </div>
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${
@@ -158,7 +158,7 @@ export default async function LocalInventoryPage() {
             </p>
           </div>
           <div className="max-h-[70vh] overflow-auto">
-            <table className="w-full min-w-[1240px] text-left text-[13px]">
+            <table className="w-full min-w-[1160px] text-left text-[13px]">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Equipamento</th>
@@ -167,19 +167,22 @@ export default async function LocalInventoryPage() {
                   <th className="px-5 py-3">Firmware</th>
                   <th className="px-5 py-3">Cadastro Cloud</th>
                   <th className="px-5 py-3">Última detecção</th>
-                  <th className="px-5 py-3">Status do inventário</th>
-                  <th className="px-5 py-3">Conferência</th>
+                  <th className="px-5 py-3">Conciliação automática</th>
                 </tr>
               </thead>
               <tbody>
                 {devices.map((device) => {
                   const seen = device.detectedRecently;
-                  const statusLabel = {
-                    PENDING: "Pendente",
-                    APPROVED: "Aprovado",
-                    CONFLICT: "Conflito",
-                    BLOCKED: "Bloqueado",
-                  }[device.status];
+                  const autoLabels = {
+                    metadata_matched: "Nome e MAC coincidem",
+                    name_matched: "Nome confere",
+                    serial_only: "Mesmo serial",
+                    metadata_conflict: "Dados divergentes",
+                    not_in_cloud: "Não consta no Cloud",
+                    cloud_unavailable: "Cloud indisponível",
+                    blocked: "Bloqueado/conflito",
+                  } as const;
+                  const autoLabel = autoLabels[device.autoMatch];
                   return (
                     <tr key={device.serialNumber} className="border-t border-slate-100 hover:bg-slate-50/70">
                       <td className="px-5 py-3">
@@ -190,58 +193,26 @@ export default async function LocalInventoryPage() {
                       <td className="px-5 py-3 font-mono text-slate-600">{device.ipAddress}</td>
                       <td className="px-5 py-3 font-mono text-slate-600">{device.firmware || "—"}</td>
                       <td className="px-5 py-3">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          device.cloudRegistration === "matched"
-                            ? "bg-blue-50 text-blue-700"
-                            : device.cloudRegistration === "not_in_account"
-                              ? "bg-slate-100 text-slate-600"
-                              : "bg-amber-50 text-amber-700"
-                        }`}>
-                          {device.cloudRegistration === "matched"
-                            ? "Mesmo serial"
-                            : device.cloudRegistration === "not_in_account"
-                              ? "Não consta"
-                              : "Não verificado"}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className="flex items-center gap-2">
-                          <span className={`h-2 w-2 rounded-full ${seen ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden="true" />
-                          {seen ? "Recente" : "Não recente"}
-                        </span>
-                        <p className="mt-1 text-xs text-slate-500">{formatDate(device.lastSeenAt)}</p>
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          device.status === "CONFLICT"
+                        <span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-semibold " + (
+                          device.autoMatch === "metadata_conflict" || device.autoMatch === "blocked"
                             ? "bg-red-50 text-red-700"
-                            : device.status === "APPROVED"
+                            : device.autoMatch === "metadata_matched" || device.autoMatch === "name_matched"
                               ? "bg-emerald-50 text-emerald-700"
-                              : device.status === "BLOCKED"
-                                ? "bg-slate-100 text-slate-600"
+                              : device.autoMatch === "serial_only"
+                                ? "bg-blue-50 text-blue-700"
                                 : "bg-amber-50 text-amber-700"
-                        }`}>{statusLabel}</span>
-                      </td>
-                      <td className="px-5 py-3">
-                        {device.status === "PENDING" &&
-                          device.cloudRegistration === "matched" &&
-                          device.detectedRecently &&
-                          !device.conflictAt ? (
-                            <Link
-                              href={`/admin/local-inventory/${device.serialNumber}/review`}
-                              className="inline-flex rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
-                            >
-                              Conferir
-                            </Link>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
+                        )}>
+                          {autoLabel}
+                        </span>
+                        {device.cloudRegistration === "matched" && device.cloudMacMatches === null && (
+                          <p className="mt-1 text-[10px] text-slate-400">MAC não fornecido pelo Cloud</p>
+                        )}
                       </td>
                     </tr>
                   );
                 })}
                 {devices.length === 0 && (
-                  <tr><td colSpan={8} className="p-12 text-center text-slate-500">
+                  <tr><td colSpan={7} className="p-12 text-center text-slate-500">
                     Nenhum equipamento registrado. Execute npm run inventory:scan.
                   </td></tr>
                 )}
@@ -250,7 +221,7 @@ export default async function LocalInventoryPage() {
           </div>
         </section>
         <p className="mt-4 text-xs text-slate-500">
-          Os registros continuam pendentes: correspondência de número de série no Cloud não prova a identidade do hardware. Esta página não envia comandos.
+          Conciliação automática não significa autenticação criptográfica: nome, número de série e MAC podem ser falsificados. Esta página não envia credenciais locais ou comandos físicos.
         </p>
       </div>
     </main>
