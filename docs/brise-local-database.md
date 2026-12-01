@@ -116,24 +116,37 @@ Verifique o terminal `npm run inventory:watch` e a conexão à rede
 BRISES. Se o processo tiver sido encerrado, execute-o novamente.
 Nenhuma operação dessa fase aprova equipamentos ou envia comandos.
 
-## Conferência independente da identidade (fase experimental)
+## Conciliação automática (sem aprovação manual)
 
-Na lista `/admin/local-inventory`, o administrador pode abrir **Conferir**
-para um equipamento `PENDING`, com detecção recente, sem conflito e
-cujo número de série conste no Cloud. A tela exige digitação do MAC a partir
-da etiqueta física ou cadastro patrimonial da TI, declaração explícita de
-conferência e justificativa. Não é válido copiar o MAC observado via UDP.
+A interface e a rota `/api/brise/local-inventory` agora reconhecem automaticamente
+os dispositivos presentes nas listas Cloud e UDP. Para cada número de série
+correspondente, fazem consulta limitada e cacheada (15 minutos) a
+`GET /device/{serial}/configs` no Cloud e comparam o nome e o modelo
+normalizados. Se o Cloud disponibilizar `macAddress`, `mac` ou `MAC`,
+também comparam o MAC; caso contrário, a interface informa que não foi
+possível verificar o MAC no Cloud.
 
-A operação `POST /api/brise/local-inventory/review` exige sessão
-ADMIN, mesma origem e validação atual da conta Cloud. Grava status
-`APPROVED` e evento `APPROVE_LOCAL_DEVICE_IDENTITY` no `AuditLog` **local**.
-Não modifica o Neon, não disponibiliza novos comandos e não utiliza IP
-observado para credenciais automaticamente nesta etapa.
+Resultados possíveis: `metadata_matched` (nome e MAC coincidem),
+`name_matched` (nome coincide; MAC não confirmado),
+`serial_only` (apenas série ou configuração Cloud indisponível),
+`metadata_conflict` (dados divergem), `not_in_cloud`,
+`cloud_unavailable` e `blocked`.
 
-O serviço de inventário volta a marcar `PENDING` qualquer dispositivo
-aprovado cujo IP, SSID ou modelo tenha mudado, registrando a ocorrência.
-Isto não substitui identidade criptográfica/autenticação de rede; a
-integração futura com leituras autenticadas exige validação da TI.
+**Não se exige aprovação administrativa para a conciliação do inventário.**
+As páginas, formulário e endpoint da revisão manual foram removidos.
+O registro continua persistente no PostgreSQL local, independentemente
+de correspondência no Cloud. O campo interno `PENDING` do banco diz respeito
+à autorização para enviar credenciais locais, não à conciliação visual.
 
-Não faça aprovação em lote. Confira inicialmente um equipamento
-cuja identidade física tenha sido verificada por pessoal autorizado.
+### Limite de segurança para comunicação HTTP local
+
+Mesmo quando número de série, nome e MAC coincidem, anúncios UDP
+não são autenticados e esses campos podem ser falsificados. Portanto,
+a conciliação automática **não autoriza enviar a senha HTTP Basic a um IP
+descoberto por UDP, executar PUTs ou permitir controle físico**.
+A leitura dinâmica autenticada será tratada separadamente com a TI
+(escopo de rede autorizado, identidade/destino confiável e permissões).
+
+Não adicionar os IPs observados ao `BRISE_LOCAL_DEVICES_JSON`
+automaticamente. O inventário independe dessa lista, e o fallback
+de leitura atual só usa os dispositivos previamente configurados.
