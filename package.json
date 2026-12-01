@@ -7,7 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "db:local:up": "docker compose --env-file .env.postgres.local -f compose.local.yml up -d",
+    "db:local:migrate": "prisma migrate deploy --config prisma.local.config.ts",
+    "db:local:generate": "prisma generate --config prisma.local.config.ts",
+    "db:local:studio": "prisma studio --config prisma.local.config.ts",
+    "inventory:scan": "tsx scripts/brise-inventory-worker.ts --once",
+    "inventory:watch": "tsx scripts/brise-inventory-worker.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

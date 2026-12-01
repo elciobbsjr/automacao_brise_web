@@ -93,3 +93,31 @@ model AuditLog {
   @@index([resourceId])
   @@index([createdAt])
 }
+
+// Pacotes UDP são anúncios não autenticados. Registro não equivale
+// a autorização para controlar o dispositivo.
+enum BriseInventoryStatus {
+  PENDING
+  APPROVED
+  CONFLICT
+  BLOCKED
+}
+
+model BriseInventoryDevice {
+  serialNumber Int @id
+  macAddress String @unique @db.VarChar(17)
+  // IP observado. Nunca usar para comandos sem validação/autorizações adicionais.
+  ipAddress String @db.VarChar(45)
+  name String @default("")
+  model String @default("")
+  firmware String @default("")
+  ssid String @default("")
+  rssi Int?
+  status BriseInventoryStatus @default(PENDING)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  conflictAt DateTime?
+
+  @@index([status])
+  @@index([lastSeenAt])
+}
