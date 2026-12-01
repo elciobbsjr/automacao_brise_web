@@ -223,6 +223,24 @@ export function UserMenu({
                   <ArrowIcon />
                 </span>
               </Link>
+              {process.env.NODE_ENV === "development" && (
+                <Link
+                  href="/admin/local-inventory"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="group flex h-10 w-full items-center justify-between rounded-xl px-3 text-xs font-semibold text-slate-600 transition duration-200 hover:bg-blue-50 hover:text-blue-700"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="text-slate-400 transition group-hover:text-blue-600">
+                      <InventoryIcon />
+                    </span>
+                    Inventário local
+                  </span>
+                  <span className="text-slate-300 transition duration-200 group-hover:translate-x-0.5 group-hover:text-blue-500">
+                    <ArrowIcon />
+                  </span>
+                </Link>
+              )}
               <Link
                 href="/admin/audit"
                 role="menuitem"
@@ -468,6 +486,16 @@ function AuditIcon() {
       <path d="M3 4v6h6" />
 
       <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+function InventoryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      className="h-4 w-4" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 9h10M7 14h10M7 17h6" />
     </svg>
   );
 }
