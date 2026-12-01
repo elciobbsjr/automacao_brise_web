@@ -53,6 +53,37 @@ async function persist(prisma: PrismaClient, item: DiscoveredBrise) {
     rssi: item.rssi,
     lastSeenAt: new Date(),
   };
+
+  // Não confiar automaticamente em novo IP/SSID/modelo de identidade aprovada.
+  if (
+    current?.status === "APPROVED" &&
+    (current.ipAddress !== item.ip ||
+      current.ssid !== item.ssid ||
+      current.model !== item.model)
+  ) {
+    const changed = await prisma.briseInventoryDevice.updateMany({
+      where: {
+        serialNumber: item.deviceId,
+        status: "APPROVED",
+        ipAddress: current.ipAddress,
+      },
+      data: { ...values, status: "PENDING" },
+    });
+    if (changed.count === 1) {
+      await prisma.auditLog.create({
+        data: {
+          actorName: "Inventário automático",
+          actorEmail: "sistema-local",
+          action: "LOCAL_DEVICE_ENDPOINT_CHANGED",
+          resource: "DEVICE",
+          resourceId: String(item.deviceId),
+          description: "IP, SSID ou modelo mudou; revalidação necessária.",
+          metadata: { previousIp: current.ipAddress, newIp: item.ip },
+        },
+      });
+      return "updated";
+    }
+  }
   await prisma.briseInventoryDevice.upsert({
     where: { serialNumber: item.deviceId },
     create: {
