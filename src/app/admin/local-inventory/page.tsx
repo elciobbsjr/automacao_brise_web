@@ -158,7 +158,7 @@ export default async function LocalInventoryPage() {
             </p>
           </div>
           <div className="max-h-[70vh] overflow-auto">
-            <table className="w-full min-w-[1060px] text-left text-[13px]">
+            <table className="w-full min-w-[1240px] text-left text-[13px]">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Equipamento</th>
@@ -168,6 +168,7 @@ export default async function LocalInventoryPage() {
                   <th className="px-5 py-3">Cadastro Cloud</th>
                   <th className="px-5 py-3">Última detecção</th>
                   <th className="px-5 py-3">Status do inventário</th>
+                  <th className="px-5 py-3">Conferência</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,11 +222,26 @@ export default async function LocalInventoryPage() {
                                 : "bg-amber-50 text-amber-700"
                         }`}>{statusLabel}</span>
                       </td>
+                      <td className="px-5 py-3">
+                        {device.status === "PENDING" &&
+                          device.cloudRegistration === "matched" &&
+                          device.detectedRecently &&
+                          !device.conflictAt ? (
+                            <Link
+                              href={`/admin/local-inventory/${device.serialNumber}/review`}
+                              className="inline-flex rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                            >
+                              Conferir
+                            </Link>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                      </td>
                     </tr>
                   );
                 })}
                 {devices.length === 0 && (
-                  <tr><td colSpan={7} className="p-12 text-center text-slate-500">
+                  <tr><td colSpan={8} className="p-12 text-center text-slate-500">
                     Nenhum equipamento registrado. Execute npm run inventory:scan.
                   </td></tr>
                 )}
