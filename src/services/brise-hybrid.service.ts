@@ -103,7 +103,10 @@ export async function getBriseDeviceData<T>(
 ): Promise<BriseHybridResult<T>> {
   const target = await getLocalTarget(deviceId);
 
-  if (preferLocalRead() && target) {
+  // Quando a agenda é editada localmente, a listagem também vem da LAN,
+  // evitando a UI mostrar a agenda Cloud ainda não sincronizada.
+  if ((preferLocalRead() ||
+    (resource === "schedules" && writeMode() === "local")) && target) {
     try {
       return await localRead<T>(target, resource);
     } catch {
@@ -252,7 +255,9 @@ export async function briseHybridDeviceRequest<T>(
   }
 
   const target = await getLocalTarget(deviceId);
-  if (method === "GET" && preferLocalRead() && target) {
+  if (method === "GET" &&
+    (preferLocalRead() ||
+      (resource.startsWith("schedules") && writeMode() === "local")) && target) {
     try { return await localRead<T>(target, resource); }
     catch { /* Tentar Cloud. */ }
   }
