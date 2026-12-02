@@ -243,3 +243,27 @@ equipamento de bancada, não realizar comandos em lote sem autorização.
 Os anúncios UDP e MACs podem ser falsificados; os CIDRs restringem os
 destinos do protótipo, mas não substituem identidade criptográfica e
 transportes seguros exigidos para implantação institucional.
+
+## Ensaio de falha Cloud Brise (sem cortar Internet do notebook)
+
+1. Com `BRISE_SIMULATE_CLOUD_OUTAGE=false`, execute o painel e confirme
+   que o catálogo Cloud e nomes foram armazenados no PostgreSQL local
+   (tabela `BriseCloudDevice`).
+2. Defina `BRISE_SIMULATE_CLOUD_OUTAGE=true` em `.env.local` e
+   **reinicie** `npm run dev`.
+3. Mantenha PostgreSQL e `npm run inventory:watch` ativos, com rede
+   BRISES e acesso à Internet do Neon/login.
+4. Em `BRISE_LOCAL_READ_PREFERRED=false`, as consultas Cloud simulam
+   erro HTTP 503 e tentam a LAN dos equipamentos com número de série/nome
+   correspondentes e detecção recente.
+5. Para ensaiar comandos físicos **em um Brise de bancada**, configure
+   `BRISE_LOCAL_WRITE_MODE=local`, reinicie `npm run dev` e use os
+   controles normais da interface. O protótipo não dispara comandos
+   automaticamente.
+6. Ao terminar, restaure `BRISE_SIMULATE_CLOUD_OUTAGE=false` e
+   `BRISE_LOCAL_WRITE_MODE=cloud`.
+
+Este ensaio afeta exclusivamente a API Brise Cloud no processo Next
+de desenvolvimento; não interrompe a conexão à Internet e não simula
+falha do Neon. O login/auditoria continuam dependentes do banco externo
+até a migração planejada.
