@@ -170,6 +170,7 @@ export async function briseLocalRequest<T>(
   deviceId: number,
   resource: BriseLocalResource,
   options: RequestInit = {},
+  dynamicTarget?: LocalDeviceIdentity,
 ): Promise<T> {
   if (!Number.isSafeInteger(deviceId) || deviceId <= 0) {
     throw new BriseLocalApiError("Número de série inválido.");
@@ -178,7 +179,22 @@ export async function briseLocalRequest<T>(
     throw new BriseLocalApiError("Recurso da API Offline inválido.");
   }
 
-  const { ip, username, password } = getLocalCredentials(deviceId);
+  // O destino dinâmico só pode vir do resolvedor server-only (Cloud + PostgreSQL
+  // + faixa de IP permitida), nunca de parâmetros de uma requisição do usuário.
+  const staticCredentials = dynamicTarget ? null : getLocalCredentials(deviceId);
+  if (dynamicTarget && (
+    dynamicTarget.deviceId !== deviceId ||
+    !isPrivateIPv4(dynamicTarget.ip) ||
+    !isValidMac(dynamicTarget.mac)
+  )) {
+    throw new BriseLocalApiError("Identidade do destino local inválida.");
+  }
+  const ip = dynamicTarget?.ip ?? staticCredentials?.ip;
+  const username = staticCredentials?.username ?? process.env.BRISE_LOCAL_USERNAME;
+  const password = staticCredentials?.password ?? process.env.BRISE_LOCAL_PASSWORD;
+  if (!ip || !username || !password) {
+    throw new BriseLocalApiError("Credenciais locais não configuradas.");
+  }
   const headers = new Headers(options.headers);
   headers.set(
     "Authorization",
