@@ -27,6 +27,13 @@ export async function briseRequest<T>(
     );
   }
 
+  // Ensaio controlado do fallback sem interromper a Internet do Neon/login.
+  // Nunca é considerado fora de next dev.
+  if (process.env.NODE_ENV === "development" &&
+    process.env.BRISE_SIMULATE_CLOUD_OUTAGE === "true") {
+    throw new BriseApiError("Falha Cloud simulada para ensaio local.", 503);
+  }
+
   const response = await fetch(`${BRISE_API_URL}${endpoint}`, {
     ...options,
     headers: {
