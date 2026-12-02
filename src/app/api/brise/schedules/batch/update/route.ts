@@ -2,10 +2,8 @@ import {
   NextResponse,
 } from "next/server";
 
-import {
-  BriseApiError,
-  briseRequest,
-} from "@/lib/brise-api";
+import { BriseApiError } from "@/lib/brise-api";
+import { briseHybridDeviceRequest } from "@/services/brise-hybrid.service";
 
 import {
   requireApiRole,
@@ -248,8 +246,9 @@ async function updateScheduleForDevice(
   schedule: UpdateScheduleRequest,
 ): Promise<ScheduleBatchResult> {
   try {
-    await briseRequest(
-      `/device/${deviceId}/schedules/${schedule.scheduleId}`,
+    await briseHybridDeviceRequest(
+      deviceId,
+      `schedules/${schedule.scheduleId}`,
       {
         method:
           "PUT",

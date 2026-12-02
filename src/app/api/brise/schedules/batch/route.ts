@@ -2,10 +2,8 @@ import {
   NextResponse,
 } from "next/server";
 
-import {
-  briseRequest,
-  BriseApiError,
-} from "@/lib/brise-api";
+import { BriseApiError } from "@/lib/brise-api";
+import { briseHybridDeviceRequest } from "@/services/brise-hybrid.service";
 
 import {
   requireApiRole,
@@ -456,8 +454,9 @@ async function createScheduleForDevice(
   schedule: BriseSchedule,
 ): Promise<ScheduleBatchResult> {
   try {
-    await briseRequest(
-      `/device/${deviceId}/schedules`,
+    await briseHybridDeviceRequest(
+      deviceId,
+      "schedules",
       {
         method:
           "POST",
@@ -658,8 +657,9 @@ async function deleteScheduleFromDevice(
   scheduleId: number,
 ): Promise<ScheduleBatchResult> {
   try {
-    await briseRequest(
-      `/device/${deviceId}/schedules/${scheduleId}`,
+    await briseHybridDeviceRequest(
+      deviceId,
+      `schedules/${scheduleId}`,
       {
         method:
           "DELETE",
@@ -920,8 +920,9 @@ async function updateScheduleState(
   enable: boolean,
 ): Promise<ScheduleBatchResult> {
   try {
-    await briseRequest(
-      `/device/${deviceId}/schedules/${schedule.scheduleId}`,
+    await briseHybridDeviceRequest(
+      deviceId,
+      `schedules/${schedule.scheduleId}`,
       {
         method:
           "PUT",

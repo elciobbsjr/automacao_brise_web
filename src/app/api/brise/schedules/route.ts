@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 
-import {
-  briseRequest,
-  BriseApiError,
-} from "@/lib/brise-api";
+import { BriseApiError } from "@/lib/brise-api";
+import { getBriseDeviceIds, briseHybridDeviceRequest } from "@/services/brise-hybrid.service";
 
 import type {
   BriseSchedule,
@@ -67,17 +65,13 @@ export async function GET() {
   }
 
   try {
-    const data =
-      await briseRequest<DevicesResponse>(
-        "/user/devices",
-      );
+    const deviceIds =
+      await getBriseDeviceIds();
 
     const results =
       await Promise.all(
-        data.devices.map((device) =>
-          getSchedulesForDevice(
-            device.deviceId,
-          ),
+        deviceIds.map((deviceId) =>
+          getSchedulesForDevice(deviceId),
         ),
       );
 
@@ -129,9 +123,9 @@ async function getSchedulesForDevice(
   deviceId: number,
 ): Promise<DeviceScheduleResult> {
   try {
-    const data =
-      await briseRequest<SchedulesResponse>(
-        `/device/${deviceId}/schedules`,
+    const { data } =
+      await briseHybridDeviceRequest<SchedulesResponse>(
+        deviceId, "schedules",
       );
 
     return {

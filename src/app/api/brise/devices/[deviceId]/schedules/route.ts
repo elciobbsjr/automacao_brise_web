@@ -2,10 +2,8 @@ import {
   NextResponse,
 } from "next/server";
 
-import {
-  briseRequest,
-  BriseApiError,
-} from "@/lib/brise-api";
+import { BriseApiError } from "@/lib/brise-api";
+import { briseHybridDeviceRequest } from "@/services/brise-hybrid.service";
 
 import {
   requireApiRole,
@@ -64,9 +62,9 @@ export async function GET(
       );
     }
 
-    const data =
-      await briseRequest<BriseSchedulesResponse>(
-        `/device/${deviceId}/schedules`,
+    const { data } =
+      await briseHybridDeviceRequest<BriseSchedulesResponse>(
+        Number(deviceId), "schedules",
       );
 
     const response:
