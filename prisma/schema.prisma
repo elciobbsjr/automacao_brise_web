@@ -121,3 +121,16 @@ model BriseInventoryDevice {
   @@index([status])
   @@index([lastSeenAt])
 }
+
+
+// Cached Cloud device list enables local prototype discovery when Cloud is down.
+// This is a cache, not authorization to send credentials to arbitrary IPs.
+model BriseCloudDevice {
+  serialNumber Int @id
+  name String?
+  model String?
+  macAddress String?
+  lastSeenAt DateTime @default(now())
+
+  @@index([lastSeenAt])
+}
