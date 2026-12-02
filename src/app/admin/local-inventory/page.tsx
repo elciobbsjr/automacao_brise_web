@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { UserRole } from "@/generated/prisma/client";
 import { requireRole } from "@/features/auth/guards/require-role";
 import { getBriseReconciledInventory } from "@/services/brise-inventory-reconciliation.service";
+import { HybridPrototypeTestPanel } from "@/components/dashboard/HybridPrototypeTestPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,8 @@ export default async function LocalInventoryPage() {
             </div>
           </div>
         </header>
+
+        <HybridPrototypeTestPanel initialSerial={devices[0]?.serialNumber ?? null} />
 
         <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Resumo do inventário">
           {[
