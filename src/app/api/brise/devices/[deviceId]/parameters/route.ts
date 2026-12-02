@@ -2,10 +2,11 @@ import {
   NextResponse,
 } from "next/server";
 
+import { BriseApiError } from "@/lib/brise-api";
 import {
-  briseRequest,
-  BriseApiError,
-} from "@/lib/brise-api";
+  getBriseDeviceData,
+  updateBriseDeviceParameters,
+} from "@/services/brise-hybrid.service";
 
 import {
   requireApiRole,
@@ -115,9 +116,9 @@ export async function PUT(
 
     try {
       previousParameters =
-        await briseRequest<DeviceParameters>(
-          `/device/${deviceId}/parameters`,
-        );
+        (await getBriseDeviceData<DeviceParameters>(
+          Number(deviceId), "parameters",
+        )).data;
     } catch (error) {
       /*
        * A leitura anterior é importante
@@ -146,9 +147,9 @@ export async function PUT(
 
     try {
       const config =
-        await briseRequest<DeviceConfig>(
-          `/device/${deviceId}/configs`,
-        );
+        (await getBriseDeviceData<DeviceConfig>(
+          Number(deviceId), "configs",
+        )).data;
 
       const name =
         typeof config.name ===
@@ -183,22 +184,9 @@ export async function PUT(
      * ENVIA O COMANDO
      * ==========================================
      */
-    await briseRequest(
-      `/device/${deviceId}/parameters`,
-      {
-        method:
-          "PUT",
-
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-
-        body:
-          JSON.stringify(
-            body,
-          ),
-      },
+    const commandResult = await updateBriseDeviceParameters(
+      Number(deviceId),
+      body,
     );
 
     /*
@@ -251,6 +239,8 @@ export async function PUT(
               : {}),
 
             changes,
+            connectionSource: commandResult.source,
+            confirmed: commandResult.confirmed === true,
           },
         });
       } else if (
@@ -296,6 +286,8 @@ export async function PUT(
                 }
               : {}),
 
+            connectionSource: commandResult.source,
+            confirmed: commandResult.confirmed === true,
             comparisonUnavailable:
               true,
           },
@@ -310,9 +302,11 @@ export async function PUT(
 
     return NextResponse.json({
       success: true,
-
-      message:
-        "Comando enviado com sucesso.",
+      connectionSource: commandResult.source,
+      confirmed: commandResult.confirmed === true,
+      message: commandResult.source === "local"
+        ? "Comando enviado e parâmetros confirmados na rede local."
+        : "Comando enviado com sucesso via Cloud.",
     });
   } catch (error) {
     console.error(
