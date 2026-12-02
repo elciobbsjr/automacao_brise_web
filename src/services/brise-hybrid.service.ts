@@ -5,16 +5,21 @@ import {
   briseLocalRequest,
   hasLocalDevice,
   listLocalDeviceIdentities,
+  type LocalDeviceIdentity,
   type BriseLocalResource,
 } from "@/lib/brise-local-api";
+import { resolveDynamicLocalDevice } from "@/lib/brise-local-resolver";
+import {
+  getBriseCloudDeviceIds,
+  getCachedBriseCloudDeviceIds,
+  localPrototypeEnabled,
+} from "@/lib/brise-cloud-catalog";
 import type { DeviceParameters } from "@/types/device-control";
 
 export type BriseTransport = "cloud" | "local";
-
 export interface BriseHybridResult<T> {
   source: BriseTransport;
   data: T;
-  /** Indica se uma leitura local confirmou o PUT, quando aplicável. */
   confirmed?: boolean;
 }
 
@@ -22,116 +27,134 @@ type ReadableResource = Extract<
   BriseLocalResource,
   "configs" | "variables" | "parameters" | "schedules"
 >;
+const CLOUD_TIMEOUT_MS = 3_500;
 
-const CLOUD_TIMEOUT_MS = 2_500;
+function localEnabled(): boolean {
+  return process.env.BRISE_LOCAL_FALLBACK_ENABLED === "true";
+}
 
-/**
- * Modo de diagnóstico, limitado ao next dev. Nunca prioriza IP privado
- * em produção e exige habilitação explícita + inventário permitido.
- */
 function preferLocalRead(): boolean {
-  return (
-    process.env.NODE_ENV === "development" &&
-    process.env.BRISE_LOCAL_FALLBACK_ENABLED === "true" &&
-    process.env.BRISE_LOCAL_READ_PREFERRED === "true"
-  );
+  return process.env.NODE_ENV === "development" &&
+    localEnabled() &&
+    process.env.BRISE_LOCAL_READ_PREFERRED === "true";
 }
 
-function canUseLocal(deviceId: number) {
-  return (
-    process.env.BRISE_LOCAL_FALLBACK_ENABLED === "true" &&
-    hasLocalDevice(deviceId)
-  );
+type WriteMode = "cloud" | "local" | "fallback";
+
+function writeMode(): WriteMode {
+  if (!localPrototypeEnabled() || !localEnabled()) return "cloud";
+  const configured = process.env.BRISE_LOCAL_WRITE_MODE;
+  return configured === "local" || configured === "fallback"
+    ? configured : "cloud";
 }
 
-function shouldFallback(error: unknown) {
+function shouldFallback(error: unknown): boolean {
   if (error instanceof BriseApiError) {
-    // Nunca contornar erro de autorização/validação do Cloud.
-    return (
-      error.status === 204 ||
-      error.status === 408 ||
-      error.status === 429 ||
-      error.status >= 500
-    );
+    return error.status === 204 || error.status === 408 ||
+      error.status === 429 || error.status >= 500;
   }
   if (error instanceof Error) {
-    return (
-      error.name === "TimeoutError" ||
-      error.name === "AbortError" ||
-      error instanceof TypeError
-    );
+    return error.name === "TimeoutError" ||
+      error.name === "AbortError" || error instanceof TypeError;
   }
   return false;
 }
 
-/**
- * Reaproveita a API Cloud existente e, somente em falhas transitórias,
- * tenta a API Offline de um dispositivo previamente cadastrado.
- * A lista de equipamentos (/user/devices) NÃO existe na API Offline.
- */
+async function getLocalTarget(
+  deviceId: number,
+): Promise<LocalDeviceIdentity | null> {
+  if (!localEnabled()) return null;
+
+  // O novo protótipo usa o inventário PostgreSQL; sem aprovação manual.
+  if (localPrototypeEnabled()) {
+    try {
+      return await resolveDynamicLocalDevice(deviceId);
+    } catch {
+      // Uma falha no DB não pode fazer o sistema substituir o IP pelo JSON
+      // legado (potencialmente desatualizado). O caller usará Cloud.
+      return null;
+    }
+  }
+
+  // Compatibilidade com o modo de teste anterior sem banco local.
+  if (hasLocalDevice(deviceId)) {
+    return listLocalDeviceIdentities()
+      .find((device) => device.deviceId === deviceId) ?? null;
+  }
+  return null;
+}
+
+async function localRead<T>(
+  target: LocalDeviceIdentity,
+  resource: BriseLocalResource,
+): Promise<BriseHybridResult<T>> {
+  const data = await briseLocalRequest<T>(
+    target.deviceId,
+    resource,
+    { method: "GET" },
+    localPrototypeEnabled() ? target : undefined,
+  );
+  return { source: "local", data };
+}
+
 export async function getBriseDeviceData<T>(
   deviceId: number,
   resource: ReadableResource,
 ): Promise<BriseHybridResult<T>> {
-  if (preferLocalRead() && hasLocalDevice(deviceId)) {
-    const data = await briseLocalRequest<T>(deviceId, resource);
-    return { source: "local", data };
+  const target = await getLocalTarget(deviceId);
+
+  if (preferLocalRead() && target) {
+    try {
+      return await localRead<T>(target, resource);
+    } catch {
+      // Quando a LAN não alcança o dispositivo, tenta Cloud.
+    }
   }
 
   try {
     const data = await briseRequest<T>(
-      `/device/${deviceId}/${resource}`,
+      "/device/" + deviceId + "/" + resource,
       { signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS) },
     );
     return { source: "cloud", data };
   } catch (error) {
-    if (!canUseLocal(deviceId) || !shouldFallback(error)) throw error;
-    const data = await briseLocalRequest<T>(deviceId, resource);
-    return { source: "local", data };
+    if (!target || !shouldFallback(error)) throw error;
+    return localRead<T>(target, resource);
   }
-}
-
-
-interface CloudDevicesResponse {
-  devices: Array<{ deviceId: number }>;
 }
 
 /**
- * A API Offline não possui /user/devices: recupera-se o inventário
- * autorizado somente quando o Cloud estiver indisponível.
- * Esta lista não substitui o cadastro institucional definitivo.
+ * A lista Cloud é sempre a referência, mesmo quando READ_PREFERRED=true.
+ * Evita a regressão de limitar o dashboard aos dispositivos do JSON manual.
+ * Em falha Cloud, o protótipo usa a lista Cloud previamente persistida.
  */
 export async function getBriseDeviceIds(): Promise<number[]> {
-  if (preferLocalRead()) {
-    const devices = listLocalDeviceIdentities();
-    if (devices.length === 0) {
-      throw new Error("Inventário local vazio: configure BRISE_LOCAL_DEVICES_JSON.");
-    }
-    return devices.map(({ deviceId }) => deviceId);
-  }
-
-  try {
-    const result = await briseRequest<CloudDevicesResponse>(
-      "/user/devices",
-      { signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS) },
-    );
-    if (!Array.isArray(result.devices) ||
-      result.devices.some(
-        (item) => !Number.isSafeInteger(item.deviceId) || item.deviceId <= 0,
-      )) {
-      throw new Error("A API Brise retornou uma lista de dispositivos inválida.");
-    }
-    return result.devices.map(({ deviceId }) => deviceId);
-  } catch (error) {
-    if (
-      process.env.BRISE_LOCAL_FALLBACK_ENABLED !== "true" ||
-      !shouldFallback(error)
-    ) {
+  if (localPrototypeEnabled()) {
+    try {
+      return await getBriseCloudDeviceIds();
+    } catch (error) {
+      if (!localEnabled() || !shouldFallback(error)) throw error;
+      const cached = await getCachedBriseCloudDeviceIds();
+      if (cached.length) return cached;
       throw error;
     }
-    const known = listLocalDeviceIdentities();
-    if (known.length === 0) throw error;
-    return known.map(({ deviceId }) => deviceId);
+  }
+  try {
+    const response = await briseRequest<{
+      devices: Array<{ deviceId: number }>;
+    }>("/user/devices", { signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS) });
+
+    if (!response || !Array.isArray(response.devices) ||
+      response.devices.some((item) => !Number.isSafeInteger(item.deviceId) ||
+        item.deviceId <= 0)) {
+      throw new Error("Lista Cloud inválida.");
+    }
+    return response.devices.map((item) => item.deviceId);
+  } catch (error) {
+    if (!localEnabled() || !shouldFallback(error)) throw error;
+    const legacy = listLocalDeviceIdentities();
+    if (!legacy.length) throw error;
+    return legacy.map((item) => item.deviceId);
   }
 }
 
@@ -151,20 +174,47 @@ function parametersMatch(
   return keys.every((key) => current[key] === expected[key]);
 }
 
-/**
- * Primeiro tenta o Cloud. Se houver falha transitória, lê o estado local
- * antes de repetir o PUT (um timeout não prova que o Cloud falhou em aplicar).
- * Em seguida confirma o estado pela API Offline.
- *
- * O caller deve validar parâmetros e permissão de usuário antes desta função.
- */
+async function setLocalParameters(
+  target: LocalDeviceIdentity,
+  expected: DeviceParameters,
+): Promise<BriseHybridResult<void>> {
+  const override = localPrototypeEnabled() ? target : undefined;
+  const before = await briseLocalRequest<DeviceParameters>(
+    target.deviceId, "parameters", { method: "GET" }, override,
+  );
+  if (!parametersMatch(before, expected)) {
+    await briseLocalRequest<void>(
+      target.deviceId, "parameters",
+      { method: "PUT", body: JSON.stringify(expected) },
+      override,
+    );
+  }
+  const after = await briseLocalRequest<DeviceParameters>(
+    target.deviceId, "parameters", { method: "GET" }, override,
+  );
+  if (!parametersMatch(after, expected)) {
+    throw new Error(
+      "O Brise " + target.deviceId + " não confirmou os parâmetros solicitados.",
+    );
+  }
+  return { source: "local", data: undefined, confirmed: true };
+}
+
 export async function updateBriseDeviceParameters(
   deviceId: number,
   next: DeviceParameters,
 ): Promise<BriseHybridResult<void>> {
+  const target = await getLocalTarget(deviceId);
+  const mode = writeMode();
+
+  // Comando local de demonstração, disparado exclusivamente pela interface.
+  if (mode === "local" && target) {
+    return setLocalParameters(target, next);
+  }
+
   try {
     await briseRequest<void>(
-      `/device/${deviceId}/parameters`,
+      "/device/" + deviceId + "/parameters",
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -174,32 +224,54 @@ export async function updateBriseDeviceParameters(
     );
     return { source: "cloud", data: undefined };
   } catch (error) {
-    if (!canUseLocal(deviceId) || !shouldFallback(error)) throw error;
+    if (mode !== "fallback" || !target || !shouldFallback(error)) {
+      throw error;
+    }
+    // Se o Cloud aplicou antes de expirar, o GET evita repetir o PUT local.
+    return setLocalParameters(target, next);
   }
+}
 
-  // Um erro de timeout pode ocorrer após o Cloud já ter aplicado a mudança.
-  // Se o dispositivo já tem o estado desejado, não enviamos PUT duplicado.
-  const before = await briseLocalRequest<DeviceParameters>(
-    deviceId,
-    "parameters",
-  );
+/**
+ * Schedules: mesma API no Cloud e no firmware local.
+ * O modo local escreve somente se a pessoa iniciar a ação na interface.
+ * POST não faz fallback automático para evitar agendamentos duplicados
+ * quando o Cloud recebe o comando antes de um timeout.
+ */
+export async function briseHybridDeviceRequest<T>(
+  deviceId: number,
+  resource: BriseLocalResource,
+  options: RequestInit = {},
+): Promise<BriseHybridResult<T>> {
+  const method = (options.method ?? "GET").toUpperCase();
 
-  if (!parametersMatch(before, next)) {
-    await briseLocalRequest<void>(deviceId, "parameters", {
-      method: "PUT",
-      body: JSON.stringify(next),
-    });
-  }
-
-  const after = await briseLocalRequest<DeviceParameters>(
-    deviceId,
-    "parameters",
-  );
-  if (!parametersMatch(after, next)) {
-    throw new Error(
-      `O comando do Brise ${deviceId} não pôde ser confirmado na rede local.`,
+  if (method === "GET" && !resource.includes("/")) {
+    return getBriseDeviceData<T>(
+      deviceId, resource as ReadableResource,
     );
   }
 
-  return { source: "local", data: undefined, confirmed: true };
+  const target = await getLocalTarget(deviceId);
+  if (method === "GET" && preferLocalRead() && target) {
+    try { return await localRead<T>(target, resource); }
+    catch { /* Tentar Cloud. */ }
+  }
+
+  if (method !== "GET" && writeMode() === "local" && target) {
+    const data = await briseLocalRequest<T>(
+      deviceId, resource, options, localPrototypeEnabled() ? target : undefined,
+    );
+    return { source: "local", data };
+  }
+
+  try {
+    const data = await briseRequest<T>(
+      "/device/" + deviceId + "/" + resource,
+      { ...options, signal: options.signal ?? AbortSignal.timeout(CLOUD_TIMEOUT_MS) },
+    );
+    return { source: "cloud", data };
+  } catch (error) {
+    if (method !== "GET" || !target || !shouldFallback(error)) throw error;
+    return localRead<T>(target, resource);
+  }
 }
