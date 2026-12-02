@@ -34,16 +34,25 @@ async function fetchCloudList(): Promise<number[]> {
   }
   const ids = [...new Set(data.devices.map((device) => device.deviceId))];
   if (localPrototypeEnabled()) {
-    // A lista é cacheada no PostgreSQL, sem alterações no Neon.
-    const db = getBriseInventoryDb();
-    await db.briseCloudDevice.createMany({
-      data: ids.map((serialNumber) => ({ serialNumber })),
-      skipDuplicates: true,
-    });
-    await db.briseCloudDevice.updateMany({
-      where: { serialNumber: { in: ids } },
-      data: { lastSeenAt: new Date() },
-    });
+    // O Cloud deve continuar funcionando mesmo que o DB de inventário caia.
+    try {
+      const db = getBriseInventoryDb();
+      await db.$transaction(async (tx) => {
+        await tx.briseCloudDevice.deleteMany({
+          where: { serialNumber: { notIn: ids } },
+        });
+        await tx.briseCloudDevice.createMany({
+          data: ids.map((serialNumber) => ({ serialNumber })),
+          skipDuplicates: true,
+        });
+        await tx.briseCloudDevice.updateMany({
+          where: { serialNumber: { in: ids } },
+          data: { lastSeenAt: new Date() },
+        });
+      });
+    } catch (error) {
+      console.warn("[brise-cloud-catalog] Cache indisponível; mantendo Cloud:", error);
+    }
   }
   listCache = { at: Date.now(), ids };
   return ids;
