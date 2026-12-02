@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cacheCloudIdentity } from "@/lib/brise-cloud-catalog";
+
 import { addLocalDiscoveryToDashboard } from "@/services/brise-dashboard-lan-discovery.service";
 
 import {
@@ -145,6 +147,16 @@ async function fetchDeviceConfig(
     sanitizeConfig(
       config.data,
     );
+
+  if (config.source === "cloud") {
+    // Salva nome/modelo oficiais para resolver os Brises quando o
+    // Cloud estiver indisponível (somente no PostgreSQL do protótipo).
+    try {
+      await cacheCloudIdentity(deviceId, safeConfig);
+    } catch (error) {
+      console.warn("[brise-cloud-catalog] Falha ao armazenar identidade:", error);
+    }
+  }
 
   configCache.set(
     deviceId,
