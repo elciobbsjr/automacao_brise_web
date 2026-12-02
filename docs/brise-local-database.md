@@ -175,3 +175,71 @@ estar em outras redes. `Não detectado nesta rede` nunca significa
 Não há novas variáveis de ambiente, migrações nem comandos HTTP para IP
 descoberto nesta etapa. O monitoramento por credenciais locais dinâmicas
 depende de validação segura do destino com a equipe de TI.
+
+
+## Protótipo híbrido completo (leitura e comandos)
+
+Executar somente com `next dev`, `docker compose` e
+`npm run inventory:watch` no notebook. A lista Cloud fica armazenada na
+tabela `BriseCloudDevice` do PostgreSQL local e conserva os equipamentos
+de outras redes, como os do Fórum. O endereço IP observado vem do inventário
+UDP e só é resolvido quando série/nome do Cloud correspondem, a última
+detecção está recente e o IP pertence às sub-redes de teste permitidas.
+
+Em `.env.local` (não versionado):
+
+```dotenv
+BRISE_LOCAL_PROTOTYPE_ENABLED=true
+BRISE_LOCAL_FALLBACK_ENABLED=true
+BRISE_LOCAL_ALLOWED_CIDRS=10.0.0.0/23
+BRISE_LOCAL_READ_PREFERRED=false
+BRISE_LOCAL_WRITE_MODE=cloud
+```
+
+O CIDR acima é **fictício**: configurar com o segmento autorizado da
+rede onde o notebook está conectado, e não copiar literalmente.
+As credenciais `BRISE_LOCAL_USERNAME` e `BRISE_LOCAL_PASSWORD` continuam
+somente no servidor. Não é preciso mais atualizar
+`BRISE_LOCAL_DEVICES_JSON` durante o protótipo dinâmico.
+
+- `BRISE_LOCAL_READ_PREFERRED=false`: Cloud prioritário, LAN em falhas
+  transitórias quando o destino está resolvido.
+- `BRISE_LOCAL_READ_PREFERRED=true`: LAN prioritária nos equipamentos
+  encontrados, mas **a listagem continua a mesma do Cloud** (não cai para
+  apenas um dispositivo). Equipamentos de outras redes usam Cloud.
+- `BRISE_LOCAL_WRITE_MODE=cloud`: comportamento anterior (escritas Cloud).
+- `BRISE_LOCAL_WRITE_MODE=local`: comandos individuais e de agendamento
+  da interface seguem para LAN quando o equipamento está resolvido; os
+  demais continuam no Cloud. Sem aprovações manuais.
+- `BRISE_LOCAL_WRITE_MODE=fallback`: comandos de parâmetros usam Cloud
+  e podem cair para LAN com leitura de confirmação. Criações de agenda
+  **não são reenviadas automaticamente** após timeout (para impedir
+  duplicação).
+
+Reiniciar `npm run dev` após alterar as flags. Para ativar o catálogo
+Cloud pela primeira vez é necessário estar conectado à internet e abrir
+o dashboard até que todos os nomes sejam cacheados.
+
+Os dispositivos do Fórum que não responderem à descoberta da Sede
+continuam sendo listados pelo catálogo Cloud, sem inventar presença
+na rede local.
+
+### Simulação do transporte sem enviar comando
+
+A rota `POST /api/brise/hybrid/preview` (ADMIN, somente desenvolvimento)
+aceita `deviceId`, `method` e `resource`, retornando a origem planejada
+(Cloud ou local) e `commandSent:false`. A rota não executa comandos.
+Utilizar antes dos ensaios reais com equipamentos autorizados.
+
+### Limites conhecidos
+
+As contas/autenticação e auditoria ainda utilizam Neon, portanto o
+sistema **não é totalmente offline**. Será necessário migrá-los para o
+PostgreSQL do servidor antes dos testes de operação 100% sem internet.
+As rotas de comando só são acionadas por ações existentes do usuário
+na interface. No ambiente de teste, recomenda-se validar primeiro um
+equipamento de bancada, não realizar comandos em lote sem autorização.
+
+Os anúncios UDP e MACs podem ser falsificados; os CIDRs restringem os
+destinos do protótipo, mas não substituem identidade criptográfica e
+transportes seguros exigidos para implantação institucional.
