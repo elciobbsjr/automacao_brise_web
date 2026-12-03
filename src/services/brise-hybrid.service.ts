@@ -11,9 +11,9 @@ import {
 import { resolveDynamicLocalDevice } from "@/lib/brise-local-resolver";
 import {
   getBriseCloudDeviceIds,
-  getCachedBriseCloudDeviceIds,
   localPrototypeEnabled,
 } from "@/lib/brise-cloud-catalog";
+import { getActiveLocalBriseIds } from "@/lib/brise-local-resolver";
 import type { DeviceParameters } from "@/types/device-control";
 
 export type BriseTransport = "cloud" | "local";
@@ -133,23 +133,27 @@ export async function getBriseDeviceData<T>(
  */
 export async function getBriseDeviceIds(): Promise<number[]> {
   if (localPrototypeEnabled()) {
+    const local = process.env.BRISE_LOCAL_FALLBACK_ENABLED === "true"
+      ? await getActiveLocalBriseIds()
+      : [];
     try {
-      return await getBriseCloudDeviceIds();
+      const cloud = await getBriseCloudDeviceIds();
+      // Com internet: Cloud + Brises atualmente presentes na LAN, sem duplicar.
+      return [...new Set([...cloud, ...local])].sort((a, b) => a - b);
     } catch (error) {
       if (!localEnabled() || !shouldFallback(error)) throw error;
-      const cached = await getCachedBriseCloudDeviceIds();
-      if (cached.length) return cached;
-      throw error;
+      // Sem Cloud: NUNCA mostrar as dezenas de aparelhos da última
+      // sessão que não estejam na rede conectada atualmente.
+      return local;
     }
   }
   try {
     const response = await briseRequest<{
       devices: Array<{ deviceId: number }>;
     }>("/user/devices", { signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS) });
-
     if (!response || !Array.isArray(response.devices) ||
-      response.devices.some((item) => !Number.isSafeInteger(item.deviceId) ||
-        item.deviceId <= 0)) {
+      response.devices.some((item) =>
+        !Number.isSafeInteger(item.deviceId) || item.deviceId <= 0)) {
       throw new Error("Lista Cloud inválida.");
     }
     return response.devices.map((item) => item.deviceId);

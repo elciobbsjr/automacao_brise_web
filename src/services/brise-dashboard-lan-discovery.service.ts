@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getBriseInventoryDb } from "@/lib/brise-inventory-db";
+import { isDiscoveredOnCurrentNetwork } from "@/lib/brise-network";
 import type { DashboardDevice } from "@/types/dashboard";
 
 /**
@@ -32,6 +33,8 @@ export async function addLocalDiscoveryToDashboard(
         name: true,
         status: true,
         lastSeenAt: true,
+        observedViaIp: true,
+        ipAddress: true,
       },
     });
     const bySerial = new Map(local.map((item) => [item.serialNumber, item]));
@@ -40,7 +43,10 @@ export async function addLocalDiscoveryToDashboard(
     return devices.map((device) => {
       const discovered = bySerial.get(device.deviceId);
 
-      if (!discovered) {
+      if (!discovered ||
+        !discovered.observedViaIp ||
+        !isDiscoveredOnCurrentNetwork(
+          discovered.ipAddress, discovered.observedViaIp)) {
         return {
           ...device,
           localDiscovery: { kind: "not_detected" as const },
