@@ -13,7 +13,8 @@
     "db:local:generate": "prisma generate --config prisma.local.config.ts",
     "db:local:studio": "prisma studio --config prisma.local.config.ts",
     "inventory:scan": "tsx scripts/brise-inventory-worker.ts --once",
-    "inventory:watch": "tsx scripts/brise-inventory-worker.ts"
+    "inventory:watch": "tsx scripts/brise-inventory-worker.ts",
+    "local:bootstrap": "tsx scripts/brise-local-bootstrap.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
