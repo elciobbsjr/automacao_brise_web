@@ -15,7 +15,9 @@
     "inventory:scan": "tsx scripts/brise-inventory-worker.ts --once",
     "inventory:watch": "tsx scripts/brise-inventory-worker.ts",
     "local:bootstrap": "tsx scripts/brise-local-bootstrap.ts",
-    "local:start": "tsx scripts/brise-local-start.ts"
+    "local:start": "tsx scripts/brise-local-start.ts",
+    "local:check": "tsx scripts/brise-local-check.ts",
+    "local:test": "tsx --test tests/brise-network.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
