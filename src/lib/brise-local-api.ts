@@ -1,6 +1,7 @@
 import "server-only";
 
 import { isIP } from "node:net";
+import { isDiscoveredOnCurrentNetwork } from "@/lib/brise-network";
 
 /**
  * API Offline Brise Lite-R (firmware AirSense 1.11.034).
@@ -28,6 +29,8 @@ export interface LocalDeviceIdentity {
   deviceId: number;
   ip: string;
   mac: string;
+  /** Interface que recebeu o anúncio, quando resolvido dinamicamente. */
+  observedViaIp?: string;
 }
 
 export class BriseLocalApiError extends Error {
@@ -185,7 +188,10 @@ export async function briseLocalRequest<T>(
   if (dynamicTarget && (
     dynamicTarget.deviceId !== deviceId ||
     !isPrivateIPv4(dynamicTarget.ip) ||
-    !isValidMac(dynamicTarget.mac)
+    !isValidMac(dynamicTarget.mac) ||
+    !dynamicTarget.observedViaIp ||
+    !isDiscoveredOnCurrentNetwork(
+      dynamicTarget.ip, dynamicTarget.observedViaIp)
   )) {
     throw new BriseLocalApiError("Identidade do destino local inválida.");
   }

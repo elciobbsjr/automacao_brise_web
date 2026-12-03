@@ -8,12 +8,11 @@ import {
   type LocalDeviceIdentity,
   type BriseLocalResource,
 } from "@/lib/brise-local-api";
-import { resolveDynamicLocalDevice } from "@/lib/brise-local-resolver";
+import { resolveDynamicLocalDevice, getActiveLocalBriseIds } from "@/lib/brise-local-resolver";
 import {
   getBriseCloudDeviceIds,
   localPrototypeEnabled,
 } from "@/lib/brise-cloud-catalog";
-import { getActiveLocalBriseIds } from "@/lib/brise-local-resolver";
 import type { DeviceParameters } from "@/types/device-control";
 
 export type BriseTransport = "cloud" | "local";
@@ -141,9 +140,10 @@ export async function getBriseDeviceIds(): Promise<number[]> {
       // Com internet: Cloud + Brises atualmente presentes na LAN, sem duplicar.
       return [...new Set([...cloud, ...local])].sort((a, b) => a - b);
     } catch (error) {
-      if (!localEnabled() || !shouldFallback(error)) throw error;
-      // Sem Cloud: NUNCA mostrar as dezenas de aparelhos da última
-      // sessão que não estejam na rede conectada atualmente.
+      if (!localEnabled()) throw error;
+      // Offline ou credenciais Cloud indisponíveis: a sessão local tem
+      // permissão independente e exibe SOMENTE esta LAN.
+      void error;
       return local;
     }
   }

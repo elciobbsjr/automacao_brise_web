@@ -130,7 +130,7 @@ async function main() {
         if (once) throw error;
       }
       if (once) break;
-      await new Promise<void>(resolve => setTimeout(resolve, 120000));
+      await new Promise<void>(resolve => setTimeout(resolve, 30000));
     } while (true);
   } finally {
     await prisma.$disconnect();

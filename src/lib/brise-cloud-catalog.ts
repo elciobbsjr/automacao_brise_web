@@ -59,7 +59,8 @@ async function fetchCloudList(): Promise<number[]> {
 }
 
 export async function getBriseCloudDeviceIds(): Promise<number[]> {
-  if (listCache && Date.now() - listCache.at < LIST_CACHE_MS) {
+  if (process.env.BRISE_LOCAL_RUNTIME_ENABLED !== "true" &&
+      listCache && Date.now() - listCache.at < LIST_CACHE_MS) {
     return listCache.ids;
   }
   pending ??= fetchCloudList().finally(() => { pending = null; });
