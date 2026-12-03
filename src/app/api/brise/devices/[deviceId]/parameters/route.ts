@@ -67,7 +67,7 @@ export async function PUT(
     } = await context.params;
 
     if (
-      !/^\\d+$/.test(
+      !/^\d+$/.test(
         deviceId,
       )
     ) {
