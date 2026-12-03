@@ -52,6 +52,8 @@ async function persist(prisma: PrismaClient, item: DiscoveredBrise) {
     ssid: item.ssid,
     rssi: item.rssi,
     lastSeenAt: new Date(),
+    observedViaIp: item.observedViaIp,
+    networkCidr: item.networkCidr,
   };
 
   // Não confiar automaticamente em novo IP/SSID/modelo de identidade aprovada.
@@ -115,9 +117,6 @@ async function scan(prisma: PrismaClient) {
 async function main() {
   const url = process.env.BRISE_LOCAL_DATABASE_URL;
   assertLocalDb(url);
-  if (!process.env.BRISE_DISCOVERY_BROADCAST) {
-    throw new Error("Configure BRISE_DISCOVERY_BROADCAST no .env.local.");
-  }
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: url }),
   });

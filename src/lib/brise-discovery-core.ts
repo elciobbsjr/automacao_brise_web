@@ -1,12 +1,10 @@
 import dgram from "node:dgram";
-import { isIP } from "node:net";
-
-function isPrivateIPv4(ip: string): boolean {
-  if (isIP(ip) !== 4) return false;
-  const [a, b] = ip.split(".").map(Number);
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168);
-}
+import {
+  getActiveBriseNetworks,
+  containsIPv4,
+  privateIPv4,
+  type BriseLanNetwork,
+} from "./brise-network";
 
 export interface DiscoveredBrise {
   deviceId: number;
@@ -17,120 +15,113 @@ export interface DiscoveredBrise {
   firmware: string;
   ssid: string;
   rssi: number | null;
+  observedViaIp: string;
+  networkCidr: string;
 }
-
 interface DiscoverOptions {
-  /** Broadcast da sub-rede, p.ex. 10.0.1.255 (rede /23). */
-  broadcastAddress?: string;
   timeoutMs?: number;
 }
 
-function isValidMac(value: string): boolean {
+function validMac(value: string): boolean {
   return /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(value);
 }
 
-/**
- * Descoberta Brise: broadcast UDP "_brise?" na porta 65535.
- * Respostas são anúncios NÃO autenticados: servem para inventário e
- * diagnóstico, nunca para autorização automática de comandos.
- *
- * Executar apenas no Node.js localizado na rede dos dispositivos.
- */
-export function discoverBrises(
-  options: DiscoverOptions = {},
+async function scanNetwork(
+  network: BriseLanNetwork,
+  timeoutMs: number,
 ): Promise<DiscoveredBrise[]> {
-  const broadcastAddress =
-    options.broadcastAddress ?? process.env.BRISE_DISCOVERY_BROADCAST;
-
-  if (!broadcastAddress || !isPrivateIPv4(broadcastAddress)) {
-    return Promise.reject(
-      new Error("Configure BRISE_DISCOVERY_BROADCAST com o broadcast da LAN."),
-    );
-  }
-
-  const timeoutMs = Math.min(
-    10_000,
-    Math.max(500, options.timeoutMs ?? 2_500),
-  );
-
   return new Promise((resolve, reject) => {
     const socket = dgram.createSocket("udp4");
     const found = new Map<number, DiscoveredBrise>();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let completed = false;
+    let finished = false;
 
     function finish(error?: Error) {
-      if (completed) return;
-      completed = true;
+      if (finished) return;
+      finished = true;
       if (timer) clearTimeout(timer);
       socket.removeAllListeners();
       socket.close();
       if (error) reject(error);
-      else resolve([...found.values()].sort((a, b) => a.deviceId - b.deviceId));
+      else resolve([...found.values()]);
     }
 
     socket.on("message", (buffer, remote) => {
-      if (!isPrivateIPv4(remote.address)) return;
-
-      let value: unknown;
-      try {
-        value = JSON.parse(buffer.toString("utf8"));
-      } catch {
-        return;
-      }
-
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return;
-      }
-      const data = value as Record<string, unknown>;
-      if (
-        (typeof data.NS !== "string" && typeof data.NS !== "number") ||
-        !/^\d+$/.test(String(data.NS)) ||
-        !Number.isSafeInteger(Number(data.NS)) ||
-        Number(data.NS) <= 0 ||
-        typeof data.MAC !== "string" ||
-        !isValidMac(data.MAC) ||
-        (data.IP !== undefined && data.IP !== remote.address)
-      ) {
-        return;
-      }
-
-      if (found.size >= 250) return;
-      const deviceId = Number(data.NS);
+      if (!privateIPv4(remote.address) ||
+        !containsIPv4(network, remote.address)) return;
+      let payload: unknown;
+      try { payload = JSON.parse(buffer.toString("utf8")); }
+      catch { return; }
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+      const response = payload as Record<string, unknown>;
+      const deviceId = Number(response.NS);
+      if (!Number.isSafeInteger(deviceId) || deviceId <= 0 ||
+        typeof response.MAC !== "string" || !validMac(response.MAC) ||
+        (response.IP !== undefined && response.IP !== remote.address) ||
+        found.size >= 250) return;
       found.set(deviceId, {
         deviceId,
         ip: remote.address,
-        mac: data.MAC.toUpperCase(),
-        model: typeof data.MOD === "string" ? data.MOD : "",
-        name: typeof data.NOME === "string" ? data.NOME : "",
-        firmware: typeof data.VF === "string" ? data.VF : "",
-        ssid: typeof data.SSID === "string" ? data.SSID : "",
-        rssi: Number.isFinite(Number(data.RSSI)) &&
-          data.RSSI !== undefined && data.RSSI !== null
-          ? Number(data.RSSI)
-          : null,
+        mac: response.MAC.toUpperCase(),
+        model: typeof response.MOD === "string" ? response.MOD : "",
+        name: typeof response.NOME === "string" ? response.NOME : "",
+        firmware: typeof response.VF === "string" ? response.VF : "",
+        ssid: typeof response.SSID === "string" ? response.SSID : "",
+        rssi: response.RSSI == null || !Number.isFinite(Number(response.RSSI))
+          ? null : Number(response.RSSI),
+        observedViaIp: network.address,
+        networkCidr: network.cidr,
       });
     });
-
     socket.once("error", (error) => finish(error));
-    socket.bind(0, "0.0.0.0", () => {
-      if (completed) return;
-      try {
-        socket.setBroadcast(true);
-      } catch (error) {
-        finish(error instanceof Error ? error : new Error("Falha no UDP."));
+    // Vincula UDP a cada interface para não depender da rota padrão de internet.
+    socket.bind(0, network.address, () => {
+      if (finished) return;
+      try { socket.setBroadcast(true); }
+      catch (error) {
+        finish(error instanceof Error ? error : new Error("Falha UDP."));
         return;
       }
-
-      socket.send(
-        Buffer.from("_brise?", "ascii"),
-        65535,
-        broadcastAddress,
-        (error) => {
+      socket.send(Buffer.from("_brise?", "ascii"), 65535,
+        network.broadcast, (error) => {
           if (error) finish(error);
-        },
-      );
+        });
       timer = setTimeout(() => finish(), timeoutMs);
     });
   });
+}
+
+/**
+ * Pesquisa todas as LANs privadas físicas ativas, automaticamente.
+ * Quando muda de Wi-Fi, o próximo scan muda o broadcast sem reiniciar.
+ * As respostas são anúncios de descoberta, não autorização de escrita.
+ */
+export async function discoverBrises(
+  options: DiscoverOptions = {},
+): Promise<DiscoveredBrise[]> {
+  const interfaces = getActiveBriseNetworks();
+  const timeoutMs = Math.min(10000, Math.max(500, options.timeoutMs ?? 2500));
+  if (!interfaces.length) return [];
+
+  const results = await Promise.allSettled(
+    interfaces.map((network) => scanNetwork(network, timeoutMs)),
+  );
+  const devices = new Map<number, DiscoveredBrise>();
+  const errors: string[] = [];
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    if (result.status === "rejected") {
+      errors.push(interfaces[i].interfaceName + ": " +
+        (result.reason instanceof Error ? result.reason.message : "falha UDP"));
+      continue;
+    }
+    for (const device of result.value) devices.set(device.deviceId, device);
+  }
+  if (errors.length) {
+    console.warn("[brise-udp] Alguns adaptadores falharam:", errors.join(" | "));
+  }
+  if (results.every((item) => item.status === "rejected")) {
+    throw new Error("Não foi possível utilizar nenhuma interface LAN para descoberta.");
+  }
+  return [...devices.values()].sort((a, b) => a.deviceId - b.deviceId);
 }

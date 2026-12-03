@@ -116,6 +116,8 @@ model BriseInventoryDevice {
   status BriseInventoryStatus @default(PENDING)
   firstSeenAt DateTime @default(now())
   lastSeenAt DateTime @default(now())
+  observedViaIp String @default("")
+  networkCidr String @default("")
   conflictAt DateTime?
 
   @@index([status])
