@@ -76,9 +76,11 @@ async function main() {
     adapter: new PrismaPg({ connectionString: localUrl() }),
   });
   try {
-    const count = await db.user.count();
-    if (count) {
-      console.log("Usuários locais já cadastrados (" + count + "). Bootstrap ignorado.");
+    const admins = await db.user.count({
+      where: { role: "ADMIN", active: true },
+    });
+    if (admins) {
+      console.log("Administrador local ativo já cadastrado. Bootstrap ignorado.");
       return;
     }
     console.log("Primeiro acesso offline: crie a conta ADMIN do notebook.");
