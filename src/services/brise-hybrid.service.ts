@@ -106,12 +106,14 @@ export async function getBriseDeviceData<T>(
 
   // Quando a agenda é editada localmente, a listagem também vem da LAN,
   // evitando a UI mostrar a agenda Cloud ainda não sincronizada.
+  let localError: unknown = null;
   if ((preferLocalRead() ||
     (resource === "schedules" && writeMode() === "local")) && target) {
     try {
       return await localRead<T>(target, resource);
-    } catch {
-      // Quando a LAN não alcança o dispositivo, tenta Cloud.
+    } catch (error) {
+      localError = error;
+      // Quando a LAN falha, o Cloud ainda pode estar disponível.
     }
   }
 
@@ -122,6 +124,8 @@ export async function getBriseDeviceData<T>(
     );
     return { source: "cloud", data };
   } catch (error) {
+    // Não repetir uma solicitação LAN que já esgotou as tentativas.
+    if (localError) throw localError;
     if (!target || !shouldFallback(error)) throw error;
     return localRead<T>(target, resource);
   }
@@ -208,8 +212,11 @@ async function setLocalParameters(
     if (parameterDifferences(before, expected).length === 0) {
       return { source: "local", data: undefined, confirmed: true };
     }
-  } catch {
-    // Não bloquear a escrita somente porque um GET prévio oscilou.
+  } catch (error) {
+    // O comando envia todos os campos. Sem leitura atual, pode haver
+    // atualização involuntária de parâmetros antigos da interface.
+    // A API de leitura já faz uma segunda tentativa se houver timeout.
+    throw error;
   }
 
   let putError: unknown = null;
@@ -229,6 +236,10 @@ async function setLocalParameters(
     return { source: "local", data: undefined, confirmed: true };
   }
   const fieldNames = differences.join(", ");
+  console.warn(
+    "[brise-control] Parâmetros não confirmados no aparelho #" +
+    target.deviceId + ": " + fieldNames,
+  );
   return {
     source: "local",
     data: undefined,
@@ -293,11 +304,12 @@ export async function briseHybridDeviceRequest<T>(
   }
 
   const target = await getLocalTarget(deviceId);
+  let localError: unknown = null;
   if (method === "GET" &&
     (preferLocalRead() ||
       (resource.startsWith("schedules") && writeMode() === "local")) && target) {
     try { return await localRead<T>(target, resource); }
-    catch { /* Tentar Cloud. */ }
+    catch (error) { localError = error; }
   }
 
   if (method !== "GET" && writeMode() === "local" && target) {
@@ -314,6 +326,7 @@ export async function briseHybridDeviceRequest<T>(
     );
     return { source: "cloud", data };
   } catch (error) {
+    if (localError) throw localError;
     if (method !== "GET" || !target || !shouldFallback(error)) throw error;
     return localRead<T>(target, resource);
   }
