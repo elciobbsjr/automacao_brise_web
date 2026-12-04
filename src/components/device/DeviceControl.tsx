@@ -13,7 +13,6 @@ import type {
   ControlStatus,
   DeviceParameters,
 } from "@/types/device-control";
-import { resolvePowerMode } from "@/lib/brise-power-mode";
 
 import {
   updateDeviceParameters,
@@ -201,8 +200,6 @@ export function DeviceControl({
     acEnabled
       ? setpointCool
       : 0;
-  const effectiveModeDevice =
-    resolvePowerMode(modeDevice, modeAC, acEnabled);
 
   /*
    * Define a identidade visual
@@ -259,7 +256,7 @@ export function DeviceControl({
     }
 
     if (
-      effectiveModeDevice === 3 &&
+      modeDevice === 3 &&
       modeAC === 3
     ) {
       return "O modo Ventilação não pode ser usado junto com o modo Eco.";
@@ -267,8 +264,7 @@ export function DeviceControl({
 
     if (
       modeAC === 2 &&
-      effectiveModeDevice !== 3 &&
-      effectiveModeDevice !== 0
+      modeDevice !== 3
     ) {
       return "O modo Automático só pode ser utilizado no modo Eco.";
     }
@@ -347,7 +343,7 @@ export function DeviceControl({
 
     const targetParameters: DeviceParameters =
       {
-        modeDevice: effectiveModeDevice,
+        modeDevice,
         modeAC,
         fanSpeed,
 
@@ -434,9 +430,6 @@ export function DeviceControl({
 
   function handleEnable() {
     setAcEnabled(true);
-    setModeDevice((current) =>
-      resolvePowerMode(current, modeAC, true),
-    );
 
     if (
       setpointCool < 18 ||
@@ -457,8 +450,6 @@ export function DeviceControl({
     setModeAC(
       nextModeAC,
     );
-    // O seletor de modos também pode selecionar "Desligado".
-    setAcEnabled(nextModeDevice !== 0);
   }
 
   function handleDecreaseTemperature() {
@@ -588,10 +579,9 @@ export function DeviceControl({
         ecoHeat={
           ecoHeat
         }
-        onModeDeviceChange={(value) => {
-          setModeDevice(value);
-          setAcEnabled(value !== 0);
-        }}
+        onModeDeviceChange={
+          setModeDevice
+        }
         onSetpointHeatChange={
           setSetpointHeat
         }
