@@ -14,12 +14,14 @@ import {
   localPrototypeEnabled,
 } from "@/lib/brise-cloud-catalog";
 import type { DeviceParameters } from "@/types/device-control";
+import { parameterDifferences, type BriseParameterKey } from "@/lib/brise-parameter-confirmation";
 
 export type BriseTransport = "cloud" | "local";
 export interface BriseHybridResult<T> {
   source: BriseTransport;
   data: T;
   confirmed?: boolean;
+  warning?: string;
 }
 
 type ReadableResource = Extract<
@@ -165,20 +167,30 @@ export async function getBriseDeviceIds(): Promise<number[]> {
   }
 }
 
-function parametersMatch(
-  current: DeviceParameters,
+async function confirmLocalParameters(
+  target: LocalDeviceIdentity,
   expected: DeviceParameters,
-): boolean {
-  const keys: (keyof DeviceParameters)[] = [
-    "modeDevice",
-    "modeAC",
-    "fanSpeed",
-    "setpointCool",
-    "setpointHeat",
-    "ecoCool",
-    "ecoHeat",
+): Promise<BriseParameterKey[]> {
+  const override = localPrototypeEnabled() ? target : undefined;
+  let differences: BriseParameterKey[] = [
+    "modeDevice", "modeAC", "fanSpeed", "setpointCool",
+    "setpointHeat", "ecoCool", "ecoHeat",
   ];
-  return keys.every((key) => current[key] === expected[key]);
+  // O firmware pode aplicar o PUT de forma assíncrona. Aguardar novas
+  // leituras em vez de decidir com apenas um GET imediatamente após PUT.
+  for (const interval of [600, 1100, 1800, 2500]) {
+    await new Promise<void>((resolve) => setTimeout(resolve, interval));
+    try {
+      const current = await briseLocalRequest<DeviceParameters>(
+        target.deviceId, "parameters", { method: "GET" }, override,
+      );
+      differences = parameterDifferences(current, expected);
+      if (differences.length === 0) return [];
+    } catch {
+      // GET temporariamente indisponível: nenhuma nova escrita automática.
+    }
+  }
+  return differences;
 }
 
 async function setLocalParameters(
@@ -186,25 +198,47 @@ async function setLocalParameters(
   expected: DeviceParameters,
 ): Promise<BriseHybridResult<void>> {
   const override = localPrototypeEnabled() ? target : undefined;
-  const before = await briseLocalRequest<DeviceParameters>(
-    target.deviceId, "parameters", { method: "GET" }, override,
-  );
-  if (!parametersMatch(before, expected)) {
+
+  // Evita enviar um PUT desnecessário quando o aparelho já está
+  // configurado corretamente. Leitura prévia não aciona hardware.
+  try {
+    const before = await briseLocalRequest<DeviceParameters>(
+      target.deviceId, "parameters", { method: "GET" }, override,
+    );
+    if (parameterDifferences(before, expected).length === 0) {
+      return { source: "local", data: undefined, confirmed: true };
+    }
+  } catch {
+    // Não bloquear a escrita somente porque um GET prévio oscilou.
+  }
+
+  let putError: unknown = null;
+  try {
     await briseLocalRequest<void>(
       target.deviceId, "parameters",
-      { method: "PUT", body: JSON.stringify(expected) },
-      override,
+      { method: "PUT", body: JSON.stringify(expected) }, override,
     );
+  } catch (error) {
+    putError = error;
+    // O dispositivo pode ter aplicado o PUT antes do timeout TCP.
+    // Não repetir PUT. Somente consultar o estado após a falha.
   }
-  const after = await briseLocalRequest<DeviceParameters>(
-    target.deviceId, "parameters", { method: "GET" }, override,
-  );
-  if (!parametersMatch(after, expected)) {
-    throw new Error(
-      "O Brise " + target.deviceId + " não confirmou os parâmetros solicitados.",
-    );
+
+  const differences = await confirmLocalParameters(target, expected);
+  if (differences.length === 0) {
+    return { source: "local", data: undefined, confirmed: true };
   }
-  return { source: "local", data: undefined, confirmed: true };
+  const fieldNames = differences.join(", ");
+  return {
+    source: "local",
+    data: undefined,
+    confirmed: false,
+    warning: putError
+      ? "O envio local não foi confirmado. Valores ainda divergentes ou indisponíveis: " +
+        fieldNames + ". Verifique o aparelho antes de reenviar."
+      : "O comando foi aceito, mas os seguintes parâmetros não foram confirmados: " +
+        fieldNames + ".",
+  };
 }
 
 export async function updateBriseDeviceParameters(

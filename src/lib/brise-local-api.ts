@@ -165,9 +165,40 @@ function isAllowedResource(resource: string): boolean {
 }
 
 /**
+ * Cada aparelho atende uma requisição HTTP por vez. O dashboard envia
+ * configs/variables/parameters juntos; serializar por série diminui
+ * congestionamento no firmware enquanto controles estão em execução.
+ */
+const pendingByDevice = new Map<number, Promise<void>>();
+async function withDeviceQueue<T>(
+  serial: number,
+  request: () => Promise<T>,
+): Promise<T> {
+  const previous = pendingByDevice.get(serial) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  const tail = previous.catch(() => undefined).then(() => current);
+  pendingByDevice.set(serial, tail);
+  await previous.catch(() => undefined);
+  try {
+    return await request();
+  } finally {
+    // Intervalo mínimo entre requisições ao mesmo firmware.
+    await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    release();
+    if (pendingByDevice.get(serial) === tail) pendingByDevice.delete(serial);
+  }
+}
+
+function retryableReadStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+/**
  * Endpoint local: http://IP:80/api/v2/device/{resource}
- * A resposta do firmware pode anunciar text/html e application/json juntos;
- * fazemos parse do corpo, sem depender do Content-Type.
+ * A resposta do firmware pode anunciar text/html mesmo contendo JSON.
+ * GET: até 2 tentativas em falhas transitórias. PUT/POST/DELETE: apenas
+ * UMA tentativa, pois a operação pode ter sido aplicada antes da falha.
  */
 export async function briseLocalRequest<T>(
   deviceId: number,
@@ -182,8 +213,6 @@ export async function briseLocalRequest<T>(
     throw new BriseLocalApiError("Recurso da API Offline inválido.");
   }
 
-  // O destino dinâmico só pode vir do resolvedor server-only (Cloud + PostgreSQL
-  // + faixa de IP permitida), nunca de parâmetros de uma requisição do usuário.
   const staticCredentials = dynamicTarget ? null : getLocalCredentials(deviceId);
   if (dynamicTarget && (
     dynamicTarget.deviceId !== deviceId ||
@@ -195,55 +224,89 @@ export async function briseLocalRequest<T>(
   )) {
     throw new BriseLocalApiError("Identidade do destino local inválida.");
   }
+
   const ip = dynamicTarget?.ip ?? staticCredentials?.ip;
   const username = staticCredentials?.username ?? process.env.BRISE_LOCAL_USERNAME;
   const password = staticCredentials?.password ?? process.env.BRISE_LOCAL_PASSWORD;
   if (!ip || !username || !password) {
     throw new BriseLocalApiError("Credenciais locais não configuradas.");
   }
+
+  const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers);
   headers.set(
     "Authorization",
-    `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`,
+    "Basic " + Buffer.from(username + ":" + password, "utf8").toString("base64"),
   );
   headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
 
-  let response: Response;
-  try {
-    response = await fetch(`http://${ip}:80/api/v2/device/${resource}`, {
-      ...options,
-      headers,
-      cache: "no-store",
-      redirect: "error",
-      signal: options.signal ?? AbortSignal.timeout(3_000),
-    });
-  } catch {
-    // Não incluir credenciais nem Authorization em mensagens de erro.
-    throw new BriseLocalApiError(
-      `Não foi possível alcançar o Brise ${deviceId} na rede local.`,
-    );
-  }
+  const attempts = method === "GET" && !options.signal ? 2 : 1;
+  return withDeviceQueue(deviceId, async () => {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      let response: Response;
+      try {
+        response = await fetch("http://" + ip + ":80/api/v2/device/" + resource, {
+          ...options,
+          method,
+          headers,
+          cache: "no-store",
+          redirect: "error",
+          signal: options.signal ?? AbortSignal.timeout(
+            method === "GET" ? 4500 : 6000,
+          ),
+        });
+      } catch (error) {
+        // Mensagens seguras: não registrar Authorization, senha ou corpo do PUT.
+        const cause = error instanceof Error ? error.name : "NetworkError";
+        console.warn(
+          "[brise-local] " + method + " " + resource +
+          " #" + deviceId + " falhou (" + cause +
+          ", tentativa " + attempt + "/" + attempts + ")",
+        );
+        if (attempt < attempts) {
+          await new Promise<void>((resolve) =>
+            setTimeout(resolve, 350 * attempt));
+          continue;
+        }
+        throw new BriseLocalApiError(
+          method === "GET"
+            ? "Falha temporária ao consultar o Brise " + deviceId +
+              " pela rede local."
+            : "Não foi possível confirmar o envio ao Brise " + deviceId +
+              ". Verifique seu estado antes de tentar novamente.",
+          503,
+        );
+      }
 
-  if (!response.ok) {
-    throw new BriseLocalApiError(
-      `API Offline do Brise ${deviceId} retornou HTTP ${response.status}.`,
-      response.status,
-    );
-  }
+      if (!response.ok) {
+        if (method === "GET" && attempt < attempts &&
+            retryableReadStatus(response.status)) {
+          await new Promise<void>((resolve) =>
+            setTimeout(resolve, 350 * attempt));
+          continue;
+        }
+        throw new BriseLocalApiError(
+          "API Offline do Brise " + deviceId +
+          " retornou HTTP " + response.status + ".",
+          response.status,
+        );
+      }
 
-  // 202/204 indicam aceitação, normalmente sem corpo JSON.
-  if (response.status === 202 || response.status === 204) {
-    return undefined as T;
-  }
-  const text = await response.text();
-  if (!text.trim()) return undefined as T;
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    throw new BriseLocalApiError(
-      `Resposta JSON inválida do Brise ${deviceId}.`,
-      502,
-    );
-  }
+      if (response.status === 202 || response.status === 204) {
+        return undefined as T;
+      }
+      const responseText = await response.text();
+      if (!responseText.trim()) return undefined as T;
+      try {
+        return JSON.parse(responseText) as T;
+      } catch {
+        throw new BriseLocalApiError(
+          "Resposta JSON inválida do Brise " + deviceId + ".",
+          502,
+        );
+      }
+    }
+    throw new BriseLocalApiError("Falha inesperada na API local.", 503);
+  });
 }
