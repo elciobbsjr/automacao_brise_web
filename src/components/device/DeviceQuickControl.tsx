@@ -158,37 +158,28 @@ export function DeviceQuickControl({
         "Enviando...",
       );
 
-      await updateDeviceParameters(
+      const response = await updateDeviceParameters(
         device.deviceId,
         targetParameters,
       );
 
-      setMessage(
-        "Confirmando...",
-      );
-
-      const confirmed =
-        await waitForDeviceConfirmation(
+      let confirmed = response.confirmed === true;
+      if (!confirmed) {
+        setMessage("Aguardando confirmação...");
+        confirmed = await waitForDeviceConfirmation(
           device.deviceId,
           targetParameters,
         );
+      }
 
-      setEnabled(
-        nextEnabled,
-      );
-
-      setSetpoint(
-        safeSetpoint,
-      );
-
+      // Não afirmar que o ar ligou/desligou sem resposta confirmada.
       if (confirmed) {
-        setMessage(
-          "Confirmado",
-        );
+        setEnabled(nextEnabled);
+        setSetpoint(safeSetpoint);
+        setMessage("Confirmado");
       } else {
-        setMessage(
-          "Comando enviado",
-        );
+        setMessage(response.warning ||
+          "O estado não foi confirmado. Atualize o aparelho antes de reenviar.");
       }
 
       router.refresh();

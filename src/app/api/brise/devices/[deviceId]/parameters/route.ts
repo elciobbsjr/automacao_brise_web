@@ -3,6 +3,7 @@ import {
 } from "next/server";
 
 import { BriseApiError } from "@/lib/brise-api";
+import { BRISE_READ_ROLES } from "@/features/auth/permissions/roles";
 import {
   getBriseDeviceData,
   updateBriseDeviceParameters,
@@ -47,6 +48,41 @@ interface DeviceConfig {
 type DeviceParameterKey =
   keyof DeviceParameters;
 
+
+export async function GET(
+  _request: Request,
+  context: RouteContext,
+) {
+  const permission = await requireApiRole(BRISE_READ_ROLES);
+  if (!permission.ok) return permission.response;
+
+  const { deviceId } = await context.params;
+  if (!/^\d+$/.test(deviceId) ||
+      !Number.isSafeInteger(Number(deviceId)) ||
+      Number(deviceId) <= 0) {
+    return NextResponse.json(
+      { error: "Número de série inválido." }, { status: 400 },
+    );
+  }
+  try {
+    // Consultar somente /parameters, sem três GETs simultâneos do modal.
+    const { data, source } = await getBriseDeviceData<DeviceParameters>(
+      Number(deviceId), "parameters",
+    );
+    return NextResponse.json(
+      { success: true, parameters: data, connectionSource: source },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error
+          ? error.message : "Não foi possível consultar parâmetros.",
+      },
+      { status: 503 },
+    );
+  }
+}
 
 export async function PUT(
   request: Request,
@@ -304,8 +340,11 @@ export async function PUT(
       success: true,
       connectionSource: commandResult.source,
       confirmed: commandResult.confirmed === true,
+      warning: commandResult.warning ?? null,
       message: commandResult.source === "local"
-        ? "Comando enviado e parâmetros confirmados na rede local."
+        ? commandResult.confirmed
+          ? "Parâmetros confirmados pela rede local."
+          : "Resultado local ainda não confirmado; consulte o estado atual."
         : "Comando enviado com sucesso via Cloud.",
     });
   } catch (error) {

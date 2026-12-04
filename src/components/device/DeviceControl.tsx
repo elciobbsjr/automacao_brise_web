@@ -366,20 +366,16 @@ export function DeviceControl({
         "Enviando comando...",
       );
 
-      await updateDeviceParameters(
+      const response = await updateDeviceParameters(
         device.deviceId,
         targetParameters,
       );
 
-      setControlStatus(
-        "waiting",
-      );
-
-      setMessage(
-        "Comando enviado. Aguardando confirmação do dispositivo...",
-      );
+      setControlStatus("waiting");
+      setMessage("Verificando estado do dispositivo...");
 
       const deviceConfirmed =
+        response.confirmed === true ||
         await waitForDeviceConfirmation(
           device.deviceId,
           targetParameters,
@@ -410,7 +406,8 @@ export function DeviceControl({
       );
 
       setMessage(
-        "O comando foi enviado, mas o dispositivo ainda não confirmou a alteração.",
+        response.warning ||
+        "Os parâmetros ainda não foram confirmados. Atualize antes de reenviar.",
       );
     } catch (error) {
       setControlStatus(

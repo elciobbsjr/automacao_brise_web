@@ -1,9 +1,17 @@
 import type { DeviceParameters } from "@/types/device-control";
 
+export interface DeviceCommandResult {
+  success: boolean;
+  connectionSource?: "local" | "cloud";
+  confirmed?: boolean;
+  warning?: string | null;
+  message?: string;
+}
+
 export async function updateDeviceParameters(
   deviceId: number,
   parameters: DeviceParameters,
-) {
+): Promise<DeviceCommandResult> {
   const response = await fetch(
     `/api/brise/devices/${deviceId}/parameters`,
     {
@@ -24,33 +32,25 @@ export async function updateDeviceParameters(
     );
   }
 
-  return result;
+  return result as DeviceCommandResult;
 }
 
 export async function getDeviceParameters(
   deviceId: number,
 ): Promise<DeviceParameters | null> {
   const response = await fetch(
-    `/api/brise/devices/${deviceId}/details`,
-    {
-      cache: "no-store",
-    },
+    "/api/brise/devices/" + deviceId + "/parameters",
+    { cache: "no-store" },
   );
 
-  if (!response.ok) {
-    return null;
-  }
+  if (!response.ok) return null;
 
-  const data = await response.json();
-
-  if (
-    data.parameters?.success !== true ||
-    !data.parameters.data
-  ) {
-    return null;
-  }
-
-  return data.parameters.data as DeviceParameters;
+  const data = await response.json() as {
+    success?: boolean;
+    parameters?: DeviceParameters;
+  };
+  if (data.success !== true || !data.parameters) return null;
+  return data.parameters;
 }
 
 export async function waitForDeviceConfirmation(
@@ -62,14 +62,13 @@ export async function waitForDeviceConfirmation(
   for (let attempt = 0; attempt < attempts; attempt++) {
     await delay(attempt === 0 ? 1000 : 2000);
 
-    const current =
-      await getDeviceParameters(deviceId);
-
-    if (
-      current &&
-      parametersMatch(current, expected)
-    ) {
-      return true;
+    try {
+      const current = await getDeviceParameters(deviceId);
+      if (current && parametersMatch(current, expected)) {
+        return true;
+      }
+    } catch {
+      // Uma leitura transitória não encerra a confirmação.
     }
   }
 
