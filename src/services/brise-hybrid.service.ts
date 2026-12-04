@@ -197,19 +197,55 @@ async function confirmLocalParameters(
   return differences;
 }
 
+async function confirmLocalPowerState(
+  target: LocalDeviceIdentity,
+  expectedOn: boolean,
+): Promise<boolean> {
+  const override = localPrototypeEnabled() ? target : undefined;
+  // O campo variables.state é o mesmo utilizado para o status do cartão.
+  // Não confundir confirmação de parâmetros com estado ligado/desligado.
+  for (const interval of [500, 900, 1500, 2300]) {
+    await new Promise<void>((resolve) => setTimeout(resolve, interval));
+    try {
+      const variables = await briseLocalRequest<{ state?: boolean }>(
+        target.deviceId, "variables", { method: "GET" }, override,
+      );
+      if (variables?.state === expectedOn) return true;
+    } catch {
+      // O aparelho pode estar momentaneamente ocupado.
+    }
+  }
+  return false;
+}
+
 async function setLocalParameters(
   target: LocalDeviceIdentity,
   expected: DeviceParameters,
 ): Promise<BriseHybridResult<void>> {
   const override = localPrototypeEnabled() ? target : undefined;
 
+  let previousMode: number | null = null;
   // Evita enviar um PUT desnecessário quando o aparelho já está
   // configurado corretamente. Leitura prévia não aciona hardware.
   try {
     const before = await briseLocalRequest<DeviceParameters>(
       target.deviceId, "parameters", { method: "GET" }, override,
     );
+    previousMode = before.modeDevice;
     if (parameterDifferences(before, expected).length === 0) {
+      const powerChanged = expected.modeDevice === 0 ||
+        before.modeDevice === 0;
+      if (powerChanged) {
+        const stateOk = await confirmLocalPowerState(
+          target, expected.modeDevice !== 0,
+        );
+        return stateOk
+          ? { source: "local", data: undefined, confirmed: true }
+          : {
+              source: "local", data: undefined, confirmed: false,
+              warning: "Os parâmetros estão corretos, mas o estado ligado/desligado ainda não foi confirmado pelo Brise.",
+            };
+      }
       return { source: "local", data: undefined, confirmed: true };
     }
   } catch (error) {
@@ -233,6 +269,19 @@ async function setLocalParameters(
 
   const differences = await confirmLocalParameters(target, expected);
   if (differences.length === 0) {
+    const powerChanged = expected.modeDevice === 0 ||
+      previousMode === 0;
+    if (powerChanged) {
+      const stateOk = await confirmLocalPowerState(
+        target, expected.modeDevice !== 0,
+      );
+      if (!stateOk) {
+        return {
+          source: "local", data: undefined, confirmed: false,
+          warning: "O Brise confirmou os parâmetros, mas ainda não confirmou o estado ligado/desligado (variables.state).",
+        };
+      }
+    }
     return { source: "local", data: undefined, confirmed: true };
   }
   const fieldNames = differences.join(", ");

@@ -13,6 +13,7 @@ import type {
   ControlStatus,
   DeviceParameters,
 } from "@/types/device-control";
+import { resolvePowerMode } from "@/lib/brise-power-mode";
 
 import {
   updateDeviceParameters,
@@ -200,6 +201,8 @@ export function DeviceControl({
     acEnabled
       ? setpointCool
       : 0;
+  const effectiveModeDevice =
+    resolvePowerMode(modeDevice, modeAC, acEnabled);
 
   /*
    * Define a identidade visual
@@ -343,7 +346,7 @@ export function DeviceControl({
 
     const targetParameters: DeviceParameters =
       {
-        modeDevice,
+        modeDevice: effectiveModeDevice,
         modeAC,
         fanSpeed,
 
@@ -430,6 +433,9 @@ export function DeviceControl({
 
   function handleEnable() {
     setAcEnabled(true);
+    setModeDevice((current) =>
+      resolvePowerMode(current, modeAC, true),
+    );
 
     if (
       setpointCool < 18 ||
@@ -450,6 +456,8 @@ export function DeviceControl({
     setModeAC(
       nextModeAC,
     );
+    // O seletor de modos também pode selecionar "Desligado".
+    setAcEnabled(nextModeDevice !== 0);
   }
 
   function handleDecreaseTemperature() {
@@ -579,9 +587,10 @@ export function DeviceControl({
         ecoHeat={
           ecoHeat
         }
-        onModeDeviceChange={
-          setModeDevice
-        }
+        onModeDeviceChange={(value) => {
+          setModeDevice(value);
+          setAcEnabled(value !== 0);
+        }}
         onSetpointHeatChange={
           setSetpointHeat
         }

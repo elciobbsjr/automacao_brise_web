@@ -16,6 +16,7 @@ import type {
 import type {
   DeviceParameters,
 } from "@/types/device-control";
+import { resolvePowerMode } from "@/lib/brise-power-mode";
 
 import {
   updateDeviceParameters,
@@ -122,8 +123,11 @@ export function DeviceQuickControl({
     const targetParameters: DeviceParameters =
       {
         modeDevice:
-          currentParameters
-            .modeDevice ?? 1,
+          resolvePowerMode(
+            currentParameters.modeDevice ?? 1,
+            currentParameters.modeAC ?? 0,
+            nextEnabled,
+          ),
 
         modeAC:
           currentParameters

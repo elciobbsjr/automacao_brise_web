@@ -17,7 +17,7 @@
     "local:bootstrap": "tsx scripts/brise-local-bootstrap.ts",
     "local:start": "tsx scripts/brise-local-start.ts",
     "local:check": "tsx scripts/brise-local-check.ts",
-    "local:test": "tsx --test tests/brise-network.test.ts tests/brise-parameter-confirmation.test.ts"
+    "local:test": "tsx --test tests/brise-network.test.ts tests/brise-parameter-confirmation.test.ts tests/brise-power-mode.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
