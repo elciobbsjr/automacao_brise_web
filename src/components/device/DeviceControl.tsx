@@ -259,7 +259,7 @@ export function DeviceControl({
     }
 
     if (
-      modeDevice === 3 &&
+      effectiveModeDevice === 3 &&
       modeAC === 3
     ) {
       return "O modo Ventilação não pode ser usado junto com o modo Eco.";
@@ -267,7 +267,8 @@ export function DeviceControl({
 
     if (
       modeAC === 2 &&
-      modeDevice !== 3
+      effectiveModeDevice !== 3 &&
+      effectiveModeDevice !== 0
     ) {
       return "O modo Automático só pode ser utilizado no modo Eco.";
     }

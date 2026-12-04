@@ -497,7 +497,8 @@ function validateParameters(
 
   if (
     modeAC === 2 &&
-    modeDevice !== 3
+    modeDevice !== 3 &&
+    modeDevice !== 0
   ) {
     return "O modo Automático requer modo Eco.";
   }
